@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tour en direct</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE : salle de contrôle, sobre, lisible d'un coup d'œil.
+   IDEA : le tableau d'un régisseur : combien d'ouvriers tournent, ce qui attend ton mot, ce qui est fini.
+   PICTURE : le compteur géant en haut à gauche, puis les cartes des ouvriers en couleur pleine.
+   COLOUR and TYPE : acier, noir, blanc ; bleu = travaille, ambre = pause, rouge = bloqué. Inter Tight + Inter.
+   LAYOUT : compteur et chiffres en tête, deux colonnes (en cours | à suivre), puis terminées, fenêtres, journal. */
+:root{color-scheme:light dark;--bg:light-dark(#e4e8eb,#15181b);--panel:light-dark(#fff,#1e2226);--ink:light-dark(#111417,#eef1f3);--mute:light-dark(#5b646c,#9aa4ad);--bleu:#1f5fd6;--ambre:#d98a00;--rouge:#e8251a;--gris:light-dark(#8a939b,#6c757d);--bouton:light-dark(#d5dbe0,#2c3238)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.tete{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 28px;align-items:end;padding:22px max(4vw,16px) 6px}
+.compteur{display:flex;align-items:baseline;gap:10px}
+.nombre{font:800 clamp(64px,9vw,112px)/.9 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.sur{font:600 clamp(18px,2vw,24px)/1.1 "Inter Tight",sans-serif;color:var(--mute)}
+.droite{display:flex;flex-direction:column;gap:6px;padding-bottom:6px}
+h1{font:700 clamp(24px,2.6vw,34px)/1.05 "Inter Tight",sans-serif;margin:0}
+.chiffres{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:15px;color:var(--mute)}
+.chiffres b{color:var(--ink);font-weight:600}
+.barre{height:10px;border-radius:99px;background:var(--bouton);overflow:hidden;max-width:520px}
+.barre i{display:block;height:100%;background:var(--bleu);transition:width .4s}
+.alerte{color:var(--rouge);font-weight:600}
+main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;padding:12px max(4vw,16px) 40px}
+section h2{font:600 20px "Inter Tight",sans-serif;margin:8px 0 12px}
+.plein{grid-column:1/-1}
+.cartes{display:grid;gap:12px}
+.finies{grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr))}
+.carte{background:var(--panel);border-radius:6px;padding:16px 18px;box-shadow:0 1px 2px rgb(0 0 0/.08)}
+.haut{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.titre{font:600 18px/1.25 "Inter Tight",sans-serif}
+.etat{font:600 13px Inter,sans-serif;color:#fff;padding:3px 10px;border-radius:99px;white-space:nowrap}
+.travaille{background:var(--bleu)}.pause{background:var(--ambre)}.bloque,.erreur{background:var(--rouge)}.termine,.arrete{background:var(--gris)}
+.point{display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-right:6px;vertical-align:1px;animation:pouls 1.2s ease-in-out infinite}
+@keyframes pouls{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.point{animation:none}.barre i{transition:none}}
+.ligne{font-size:14px;color:var(--mute);margin-top:6px;overflow-wrap:anywhere}
+.action{font-size:14px;margin-top:8px;overflow-wrap:anywhere}
+.texte{font-size:14px;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:9.5em;overflow:auto}
+.rouge{color:var(--rouge)}
+.boutons{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:6px;border:0;cursor:pointer;background:var(--bouton);color:var(--ink)}
+button:hover{filter:brightness(.93)}button:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
+button.oui{background:var(--ink);color:var(--bg)}
+button.non{background:transparent;box-shadow:inset 0 0 0 2px var(--bouton)}
+button:disabled{opacity:.5;cursor:default}
+.envoye{font-size:14px;color:var(--mute)}
+textarea{font:16px/1.45 Inter,sans-serif;width:100%;min-height:64px;padding:10px 12px;border-radius:6px;border:0;background:var(--bg);color:var(--ink);resize:vertical}
+textarea:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
+.ecrire{margin-top:12px;display:grid;gap:8px}.ecrire label{font-size:14px;color:var(--mute)}.ecrire .boutons{margin-top:0}
+.ou{font-size:14px;margin-top:6px;color:var(--mute);overflow-wrap:anywhere}
+.mestaches{grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr))}
+.vide{color:var(--mute);font-size:15px;padding:6px 0}
+table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:6px;font-size:14px}
+td,th{padding:9px 12px;text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px}
+tr+tr td{box-shadow:inset 0 1px 0 light-dark(#edf0f2,#262b30)}
+.journal{font:13px/1.6 ui-monospace,Menlo,monospace;color:var(--mute);white-space:pre-wrap;background:var(--panel);border-radius:6px;padding:12px 14px;overflow-x:auto}
+.visuels{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:12px;margin-top:14px}
+.visuels figure{margin:0}
+button.vis{display:block;width:100%;padding:0;min-height:0;border-radius:6px;overflow:hidden;background:var(--bg);cursor:zoom-in}
+button.vis img{display:block;width:100%;height:auto}
+.visuels figcaption{font-size:14px;color:var(--mute);margin-top:6px}
+#loupe{position:fixed;inset:0;z-index:50;display:none;overflow:auto;background:rgb(8 10 12/.94);padding:64px 16px 24px}
+#loupe.ouvert{display:block}
+#loupe img{display:block;width:min(100%,2600px);height:auto;margin:0 auto}
+#loupe .leg{color:#eef1f3;text-align:center;margin:12px auto 0;max-width:900px;font-size:15px}
+#loupe .nav{position:fixed;top:12px;right:16px;display:flex;gap:8px}
+#loupe .nav button{background:#2c3238;color:#eef1f3}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.tete{grid-template-columns:minmax(0,1fr)}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;padding:3px 12px;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+</head>
+<body>
+<div class="tete">
+  <div class="compteur"><span class="nombre" id="nombre">–</span><span class="sur" id="sur">en cours</span></div>
+  <div class="droite">
+    <h1>Tour en direct</h1>
+    <div class="barre" aria-hidden="true"><i id="barre" style="width:0"></i></div>
+    <div class="chiffres" id="chiffres">Ouvre cette page dans claude.ai : la tour y écrit l'état de ses ouvriers.</div>
+  </div>
+</div>
+<main>
+  <section class="plein" id="secResultats" hidden><h2>Résultats à regarder, puis approuver</h2><div class="cartes" id="resultats"></div></section>
+  <section class="plein"><h2>Questions pour toi</h2><div class="cartes" id="questions"><div class="vide">Lecture…</div></div></section>
+  <section class="plein"><h2>Tes tâches</h2><div class="cartes mestaches" id="mestaches"><div class="vide">Lecture…</div></div></section>
+  <section class="plein"><h2>Écrire à la tour</h2><div class="carte"><div class="ecrire" style="margin-top:0"><label for="msg">Une demande, une précision, une correction : la tour la lit à son prochain passage (10 minutes au plus) et l'applique.</label><textarea id="msg" rows="3"></textarea><div class="boutons"><button class="oui" id="msgEnvoyer">Envoyer à la tour</button><span class="envoye" id="msgEtat"></span></div></div></div></section>
+  <section><h2>Tâches à suivre</h2><div class="cartes" id="asuivre"></div></section>
+  <section><h2>En cours</h2><div class="cartes" id="encours"><div class="vide">Lecture…</div></div></section>
+  <section class="plein"><h2>Terminées aujourd'hui</h2><div class="cartes finies" id="finies"></div></section>
+  <section class="plein"><h2>Anciennes fenêtres encore ouvertes</h2><div id="fenetres"></div></section>
+  <section class="plein"><h2>Journal</h2><div class="journal" id="journal"></div></section>
+</main>
+<div id="loupe" role="dialog" aria-modal="true" aria-label="Image en grand"><div class="nav"><button id="loupePrec" aria-label="Image précédente">←</button><button id="loupeSuiv" aria-label="Image suivante">→</button><button id="loupeFermer">Fermer</button></div><img id="loupeImg" alt=""><div class="leg" id="loupeLeg"></div></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NOMS={travaille:'Travaille',pause:'En pause',bloque:'Bloqué',erreur:'Erreur',termine:'Terminé',arrete:'Arrêté'};
+const duree=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')}`:m?`${m} min`:`${s} s`};
+const heure=t=>t?new Date(t*1000).toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'}):'';
+let db=null, etat=null, envois={};
+function carteOuvrier(o){
+  const now=Date.now()/1000, actif=o.etat==='travaille'||o.etat==='pause', fin=o.fin||now;
+  const bloque=String(o.resultat||'').includes('BLOQUÉ'), e=envois['ordres/'+o.code];
+  const btn=e?`<span class="envoye">Demandé : la tour s'en occupe au prochain passage.</span>`:actif?(o.etat==='pause'?`<button data-o="${esc(o.code)}" data-a="reprendre">Reprendre</button>`:`<button data-o="${esc(o.code)}" data-a="pause">Pause</button>`)+`<button class="non" data-o="${esc(o.code)}" data-a="arreter">Arrêter</button>`:`<button class="non" data-o="${esc(o.code)}" data-a="retirer">Retirer</button>`;
+  return `<div class="carte"><div class="haut"><span class="etat ${esc(o.etat)}">${o.etat==='travaille'?'<span class="point"></span>':''}${esc(NOMS[o.etat]||o.etat)}</span><span class="titre">${esc(o.titre||o.code)}</span></div>
+  <div class="ligne">${esc(o.projet||'')} · ${esc(o.code)} · ${actif?'depuis':'en'} ${duree(fin-(o.debut||fin))} · ${Number(o.actions)||0} actions${o.cout?` · ${Number(o.cout).toFixed(2)} $`:''}${!actif&&o.fin?` · fini à ${heure(o.fin)}`:''}</div>
+  ${actif?`<div class="action">${esc(o.action||'')}</div>`:`<div class="texte ${bloque?'rouge':''}">${esc(o.resultat||'')}</div>`}
+  <div class="boutons">${btn}</div></div>`;
+}
+function carteTache(t){
+  const e=envois['choix/'+t.id], attente=t.statut==='oui';
+  const btn=e?`<span class="envoye">${e==='oui'?'Oui envoyé':e==='non'?'Non envoyé':'Annulation envoyée'} : la tour l'applique au prochain passage.</span>`:attente?`<button class="non" data-t="${esc(t.id)}" data-c="annuler">Annuler</button>`:`<button class="oui" data-t="${esc(t.id)}" data-c="oui">Oui, commence</button><button class="non" data-t="${esc(t.id)}" data-c="non">Non</button>`;
+  return `<div class="carte"><div class="haut"><span class="titre">${esc(t.titre)}</span></div>
+  <div class="ligne">${esc(t.projet||'')}${attente?" · approuvée, part dès qu'une place se libère":''}${t.statut==='erreur'?' · le lancement a échoué':''}</div>
+  ${t.pourquoi?`<div class="action">${esc(t.pourquoi)}</div>`:''}<div class="boutons">${btn}</div></div>`;
+}
+function carteQuestion(q){
+  const e=envois['reponses/'+q.id], opts=Array.isArray(q.options)&&q.options.length?q.options:['Oui','Non'];
+  const btn=e?`<span class="envoye">« ${esc(e)} » envoyé : la tour l'applique au prochain passage.</span>`:opts.map((o,i)=>`<button class="${i===0?'oui':'non'}" data-q="${esc(q.id)}" data-r="${esc(o)}">${esc(o)}</button>`).join('');
+  const libre=e?'':`<div class="ecrire"><label for="lib-${esc(q.id)}">Autre chose, ou préciser :</label><textarea id="lib-${esc(q.id)}" rows="2"></textarea><div class="boutons"><button data-ql="${esc(q.id)}">Envoyer ce texte</button></div></div>`;
+  const ims=imagesDe(q);
+  const vis=ims.length?`<div class="visuels">${ims.map((x,i)=>`<figure><button class="vis" data-vq="${esc(q.id)}" data-vi="${i}" aria-label="Voir en grand : ${esc(x.legende||'image '+(i+1))}"><img src="${esc(x.src)}" alt="${esc(x.legende||'')}" loading="lazy"></button>${x.legende?`<figcaption>${esc(x.legende)}</figcaption>`:''}</figure>`).join('')}</div>`:'';
+  return `<div class="carte"><div class="haut"><span class="titre">${esc(q.texte)}</span></div>
+  ${q.pourquoi?`<div class="action">${esc(q.pourquoi)}</div>`:''}${vis}<div class="boutons">${btn}</div>${libre}</div>`;
+}
+function imagesDe(q){return (Array.isArray(q&&q.images)?q.images:[]).filter(x=>x&&typeof x.src==='string'&&/^img\/[\w.\-]+\.(jpe?g|png|webp)$/i.test(x.src))}
+let loupeL=[],loupeI=0;
+function loupeMontrer(){const x=loupeL[loupeI];if(!x)return;$('loupeImg').src=x.src;$('loupeImg').alt=x.legende||'';$('loupeLeg').textContent=(x.legende||'')+(loupeL.length>1?`  (${loupeI+1} sur ${loupeL.length})`:'');$('loupePrec').hidden=$('loupeSuiv').hidden=loupeL.length<2}
+function loupeOuvrir(qid,i){const q=(etat&&Array.isArray(etat.questions)?etat.questions:[]).find(z=>z.id===qid);loupeL=imagesDe(q);loupeI=Math.min(Math.max(0,i),loupeL.length-1);if(!loupeL.length)return;loupeMontrer();$('loupe').classList.add('ouvert');$('loupe').scrollTop=0;document.body.style.overflow='hidden';$('loupeFermer').focus()}
+function loupeFermer(){$('loupe').classList.remove('ouvert');document.body.style.overflow='';$('loupeImg').removeAttribute('src')}
+function loupeAller(d){if(!loupeL.length)return;loupeI=(loupeI+d+loupeL.length)%loupeL.length;loupeMontrer();$('loupe').scrollTop=0}
+document.addEventListener('keydown',e=>{if(!$('loupe').classList.contains('ouvert'))return;if(e.key==='Escape')loupeFermer();if(e.key==='ArrowRight')loupeAller(1);if(e.key==='ArrowLeft')loupeAller(-1)});
+function carteMaTache(t){
+  const e=envois['faits/'+t.id];
+  return `<div class="carte"><div class="haut"><span class="titre">${esc(t.titre)}</span></div>
+  ${t.detail?`<div class="action">${esc(t.detail)}</div>`:''}${t.ou?`<div class="ou">Où : ${esc(t.ou)}</div>`:''}
+  <div class="boutons">${e?'<span class="envoye">Noté : la tour le vérifie au prochain passage.</span>':`<button class="oui" data-f="${esc(t.id)}">C'est fait</button>`}</div></div>`;
+}
+function rendre(){
+  if(!etat)return;
+  const d=etat, os=Array.isArray(d.ouvriers)?d.ouvriers:[], now=Date.now()/1000;
+  const encours=os.filter(o=>o.etat==='travaille'||o.etat==='pause');
+  const finies=os.filter(o=>!(o.etat==='travaille'||o.etat==='pause')).sort((a,b)=>(b.fin||0)-(a.fin||0));
+  const taches=Array.isArray(d.taches)?d.taches:[], vise=Number(d.vise)||12;
+  $('nombre').textContent=encours.length;
+  $('sur').textContent=`en cours, sur ${vise} visés`;
+  $('barre').style.width=Math.min(100,encours.length/vise*100)+'%';
+  const age=now-(Number(d.maj)||0), sem=d.jauge&&d.jauge.semaine;
+  $('chiffres').innerHTML=`<span><b>${(Array.isArray(d.questions)?d.questions:[]).length}</b> questions</span><span><b>${(Array.isArray(d.mes_taches)?d.mes_taches:[]).length}</b> tâches pour toi</span><span><b>${taches.filter(t=>t.statut==='proposee').length}</b> à décider</span><span><b>${taches.filter(t=>t.statut==='oui').length}</b> en file</span><span><b>${finies.length}</b> terminées</span>${sem!=null?`<span>compte : <b>${esc(sem)} %</b> de la semaine</span>`:''}<span class="${age>900?'alerte':''}">tour : ${age>900?'pas de nouvelles depuis '+duree(age):'à jour à '+heure(d.maj)}</span>`;
+  const qs=Array.isArray(d.questions)?d.questions:[];
+  const brouillons={},actif=document.activeElement&&document.activeElement.id;
+  document.querySelectorAll('#questions textarea,#resultats textarea').forEach(t=>{brouillons[t.id]=t.value});
+  const avecImages=qs.filter(q=>imagesDe(q).length), sansImages=qs.filter(q=>!imagesDe(q).length);
+  $('resultats').innerHTML=avecImages.map(carteQuestion).join('');
+  $('secResultats').hidden=!avecImages.length;
+  $('questions').innerHTML=sansImages.map(carteQuestion).join('')||'<div class="vide">Aucune question pour l\'instant.</div>';
+  document.querySelectorAll('#questions textarea,#resultats textarea').forEach(t=>{if(brouillons[t.id])t.value=brouillons[t.id]});
+  if(actif&&actif.startsWith('lib-')&&$(actif)){const t=$(actif);t.focus();t.setSelectionRange(t.value.length,t.value.length)}
+  const mt=Array.isArray(d.mes_taches)?d.mes_taches:[];
+  $('mestaches').innerHTML=mt.map(carteMaTache).join('')||'<div class="vide">Rien à faire de ton côté.</div>';
+  $('encours').innerHTML=encours.map(carteOuvrier).join('')||'<div class="vide">Aucun ouvrier au travail.</div>';
+  $('asuivre').innerHTML=taches.filter(t=>['proposee','oui','erreur'].includes(t.statut)).map(carteTache).join('')||'<div class="vide">Rien à décider.</div>';
+  $('finies').innerHTML=finies.map(carteOuvrier).join('')||'<div class="vide">Rien de terminé aujourd\'hui.</div>';
+  const f=Array.isArray(d.fenetres)?d.fenetres:[];
+  $('fenetres').innerHTML=f.length?`<table class="stack"><thead><tr><th>Fenêtre</th><th>Statut</th><th>Dossier</th></tr></thead><tbody>${f.map(x=>`<tr><td data-l="Fenêtre">${esc(x.nom)}</td><td data-l="Statut">${esc({busy:'travaille',idle:'au repos',waiting:'attend une réponse'}[x.statut]||x.statut||'')}</td><td data-l="Dossier">${esc(x.dossier)}</td></tr>`).join('')}</tbody></table>`:'<div class="vide">Aucune.</div>';
+  $('journal').textContent=(Array.isArray(d.journal)?d.journal:[]).join('\n')||'Rien encore.';
+}
+function envoyer(chemin,corps,cle){
+  if(!db)return;
+  envois[chemin]=cle;rendre();
+  db.doc(chemin).set(Object.assign(corps,{maj:new Date().toISOString()})).catch(()=>{delete envois[chemin];rendre();$('chiffres').insertAdjacentHTML('beforeend','<span class="alerte">Pas enregistré : réessaie.</span>')});
+}
+document.addEventListener('click',e=>{
+  if(e.target.id==='loupe'||e.target.id==='loupeImg'){loupeFermer();return}
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.vq){loupeOuvrir(b.dataset.vq,Number(b.dataset.vi)||0);return}
+  if(b.id==='loupeFermer'){loupeFermer();return}
+  if(b.id==='loupePrec'){loupeAller(-1);return}
+  if(b.id==='loupeSuiv'){loupeAller(1);return}
+  if(b.dataset.q)envoyer('reponses/'+b.dataset.q,{id:b.dataset.q,reponse:b.dataset.r},b.dataset.r);
+  if(b.dataset.ql){const t=$('lib-'+b.dataset.ql),v=(t&&t.value||'').trim();if(v)envoyer('reponses/'+b.dataset.ql,{id:b.dataset.ql,reponse:v,libre:true},v)}
+  if(b.dataset.f)envoyer('faits/'+b.dataset.f,{id:b.dataset.f,fait:true},'fait');
+  if(b.id==='msgEnvoyer'){const v=$('msg').value.trim();if(!v||!db)return;const id='m'+Date.now();b.disabled=true;
+    db.doc('messages/'+id).set({id,texte:v,maj:new Date().toISOString()}).then(()=>{$('msg').value='';$('msgEtat').textContent='Envoyé à '+new Date().toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'})+' : la tour le lit à son prochain passage.'}).catch(()=>{$('msgEtat').textContent='Pas enregistré : réessaie.'}).finally(()=>{b.disabled=false})}
+  if(b.dataset.t)envoyer('choix/'+b.dataset.t,{id:b.dataset.t,choix:b.dataset.c},b.dataset.c);
+  if(b.dataset.o){if(b.dataset.a==='arreter'&&!b.dataset.sur){b.dataset.sur=1;b.textContent='Sûr ? Arrêter';return}envoyer('ordres/'+b.dataset.o,{code:b.dataset.o,action:b.dataset.a},b.dataset.a)}
+});
+if(window.claude&&typeof window.claude.use==='function'){
+  window.claude.use('db').then(d=>{
+    if(!d){$('chiffres').textContent='Connecte-toi à claude.ai pour voir la tour.';return}
+    db=d;
+    db.collection('tableau').onSnapshot(sn=>{const x=sn.docs.find(z=>z.id==='etat'&&z.exists);if(x){etat=x.data();rendre()}else{$('encours').innerHTML='<div class="vide">La tour n\'a encore rien écrit.</div>'}},()=>{$('chiffres').innerHTML='<span class="alerte">Lien coupé : recharge la page.</span>'});
+    const deja=new Set();
+    const vider=col=>db.collection(col).onSnapshot(sn=>{const vus=new Set(sn.docs.filter(x=>x.exists).map(x=>col+'/'+x.id));vus.forEach(k=>deja.add(k));let ch=false;for(const k of Object.keys(envois))if(k.startsWith(col+'/')&&deja.has(k)&&!vus.has(k)){delete envois[k];deja.delete(k);ch=true}if(ch)rendre()},()=>{});
+    vider('choix');vider('ordres');vider('reponses');vider('faits');
+  });
+}
+setInterval(rendre,15000);
+}
+</script>
+</body>
+</html>
