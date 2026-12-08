@@ -223,7 +223,10 @@ if(window.claude&&typeof window.claude.use==='function'){
     db=d;
     db.collection('tableau').onSnapshot(sn=>{const x=sn.docs.find(z=>z.id==='etat'&&z.exists);if(x){etat=x.data();rendre()}else{$('encours').innerHTML='<div class="vide">La tour n\'a encore rien écrit.</div>'}},()=>{$('chiffres').innerHTML='<span class="alerte">Lien coupé : recharge la page.</span>'});
     const deja=new Set();
-    const vider=col=>db.collection(col).onSnapshot(sn=>{const vus=new Set(sn.docs.filter(x=>x.exists).map(x=>col+'/'+x.id));vus.forEach(k=>deja.add(k));let ch=false;for(const k of Object.keys(envois))if(k.startsWith(col+'/')&&deja.has(k)&&!vus.has(k)){delete envois[k];deja.delete(k);ch=true}if(ch)rendre()},()=>{});
+    // 08-12 (réponses données deux fois) : un clic n'était retenu que dans l'onglet
+    // ouvert ; la page rechargée (ou un autre appareil) remontrait les boutons jusqu'au passage de la tour. Le document déjà
+    // dans la base compte maintenant comme « envoyé », partout.
+    const vider=col=>db.collection(col).onSnapshot(sn=>{const docs=sn.docs.filter(x=>x.exists);const vus=new Set(docs.map(x=>col+'/'+x.id));vus.forEach(k=>deja.add(k));let ch=false;for(const x of docs){const k=col+'/'+x.id;if(!(k in envois)){let v={};try{v=x.data()||{}}catch(e){}envois[k]=String(v.reponse||v.choix||v.action||(v.fait?'fait':'envoyé'));ch=true}}for(const k of Object.keys(envois))if(k.startsWith(col+'/')&&deja.has(k)&&!vus.has(k)){delete envois[k];deja.delete(k);ch=true}if(ch)rendre()},()=>{});
     vider('choix');vider('ordres');vider('reponses');vider('faits');
   });
 }
