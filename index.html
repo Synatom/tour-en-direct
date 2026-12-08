@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tour en direct</title>
+<meta name="claude:search" content="Tableau de bord d'une équipe de travail en direct : questions à trancher, tâches à faire soi-même, travaux en cours et terminés. On répond par des boutons, on coche ou retire ses tâches et on écrit à l'équipe. Cartes simples sur fond clair, vue en grand des images de résultats.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -50,6 +51,8 @@ button:hover{filter:brightness(.93)}button:focus-visible{outline:3px solid var(-
 button.oui{background:var(--ink);color:var(--bg)}
 button.non{background:transparent;box-shadow:inset 0 0 0 2px var(--bouton)}
 button:disabled{opacity:.5;cursor:default}
+button.retirer{background:transparent;color:var(--mute);font-weight:500;padding:0 12px}
+.confirme{flex-basis:100%;font:600 14px Inter,sans-serif}
 .envoye{font-size:14px;color:var(--mute)}
 textarea{font:16px/1.45 Inter,sans-serif;width:100%;min-height:64px;padding:10px 12px;border-radius:6px;border:0;background:var(--bg);color:var(--ink);resize:vertical}
 textarea:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
@@ -116,7 +119,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const NOMS={travaille:'Travaille',pause:'En pause',bloque:'Bloqué',erreur:'Erreur',termine:'Terminé',arrete:'Arrêté'};
 const duree=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')}`:m?`${m} min`:`${s} s`};
 const heure=t=>t?new Date(t*1000).toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'}):'';
-let db=null, etat=null, envois={};
+let db=null, etat=null, envois={}, aRetirer=null;
 // P5b : jours de calendrier entre AAAA-MM-JJ et aujourd'hui, à l'heure de l'appareil qui regarde.
 function joursDepuis(s){const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(s||'');if(!m)return null;const n=new Date();return Math.max(0,Math.round((Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())-Date.UTC(+m[1],m[2]-1,+m[3]))/86400000))}
 const enJours=n=>n===0?"depuis aujourd'hui":n===1?'depuis 1 jour':`depuis ${n} jours`;
@@ -160,11 +163,13 @@ function loupeFermer(){$('loupe').classList.remove('ouvert');document.body.style
 function loupeAller(d){if(!loupeL.length)return;loupeI=(loupeI+d+loupeL.length)%loupeL.length;loupeMontrer();$('loupe').scrollTop=0}
 document.addEventListener('keydown',e=>{if(!$('loupe').classList.contains('ouvert'))return;if(e.key==='Escape')loupeFermer();if(e.key==='ArrowRight')loupeAller(1);if(e.key==='ArrowLeft')loupeAller(-1)});
 function carteMaTache(t){
-  const e=envois['faits/'+t.id];
+  const e=envois['faits/'+t.id], id=esc(t.id);
+  const btn=e==='retire'?'<span class="envoye">Retirée, envoyé : la tour l\'applique au prochain passage.</span>':e?'<span class="envoye">Noté : la tour le vérifie au prochain passage.</span>':aRetirer===t.id?`<span class="confirme">Retirer de tes tâches sans la faire ?</span><button class="oui" data-ro="${id}">Oui, retirer</button><button class="non" data-rn="${id}">Garder</button>`:`<button class="oui" data-f="${id}">C'est fait</button><button class="retirer" data-r1="${id}">Retirer</button>`;
   return `<div class="carte"><div class="haut"><span class="titre">${esc(t.titre)}</span></div>
   ${ligneQui(t)}${t.detail?`<div class="action">${esc(t.detail)}</div>`:''}${t.ou?`<div class="ou">Où : ${esc(t.ou)}</div>`:''}
-  <div class="boutons">${e?'<span class="envoye">Noté : la tour le vérifie au prochain passage.</span>':`<button class="oui" data-f="${esc(t.id)}">C'est fait</button>`}</div></div>`;
+  <div class="boutons">${btn}</div></div>`;
 }
+function focusTache(cle,id){const b=[...$('mestaches').querySelectorAll('button')].find(x=>x.dataset[cle]===id);if(b)b.focus({preventScroll:true})}
 function rendre(){
   if(!etat)return;
   const d=etat, os=Array.isArray(d.ouvriers)?d.ouvriers:[], now=Date.now()/1000;
@@ -189,7 +194,10 @@ function rendre(){
   document.querySelectorAll('#questions textarea,#resultats textarea').forEach(t=>{if(brouillons[t.id])t.value=brouillons[t.id]});
   if(actif&&actif.startsWith('lib-')&&$(actif)){const t=$(actif);t.focus();t.setSelectionRange(t.value.length,t.value.length)}
   const mt=Array.isArray(d.mes_taches)?d.mes_taches:[];
+  // La page se redessine toutes les 15 s : le bouton qui avait le focus le garde (la confirmation vit dans aRetirer).
+  const f0=document.activeElement, cle=f0&&$('mestaches').contains(f0)?['f','r1','ro','rn'].find(k=>k in f0.dataset):null, fid=cle&&f0.dataset[cle];
   $('mestaches').innerHTML=parAttente(mt).map(carteMaTache).join('')||'<div class="vide">Rien à faire de ton côté.</div>';
+  if(cle)focusTache(cle,fid);
   $('encours').innerHTML=encours.map(carteOuvrier).join('')||'<div class="vide">Aucun ouvrier au travail.</div>';
   $('asuivre').innerHTML=parAttente(taches.filter(t=>['proposee','oui','erreur'].includes(t.statut))).map(carteTache).join('')||'<div class="vide">Rien à décider.</div>';
   $('finies').innerHTML=finies.map(carteOuvrier).join('')||'<div class="vide">Rien de terminé aujourd\'hui.</div>';
@@ -212,6 +220,10 @@ document.addEventListener('click',e=>{
   if(b.dataset.q)envoyer('reponses/'+b.dataset.q,{id:b.dataset.q,reponse:b.dataset.r},b.dataset.r);
   if(b.dataset.ql){const t=$('lib-'+b.dataset.ql),v=(t&&t.value||'').trim();if(v)envoyer('reponses/'+b.dataset.ql,{id:b.dataset.ql,reponse:v,libre:true},v)}
   if(b.dataset.f)envoyer('faits/'+b.dataset.f,{id:b.dataset.f,fait:true},'fait');
+  if(b.dataset.r1){aRetirer=b.dataset.r1;rendre();focusTache('rn',b.dataset.r1)}
+  if(b.dataset.rn){aRetirer=null;rendre();focusTache('r1',b.dataset.rn)}
+  // e.detail>1 : le 2e clic d'un double-clic sur « Retirer » ne confirme pas.
+  if(b.dataset.ro&&e.detail<2){aRetirer=null;envoyer('faits/'+b.dataset.ro,{id:b.dataset.ro,retire:true},'retire')}
   if(b.id==='msgEnvoyer'){const v=$('msg').value.trim();if(!v||!db)return;const id='m'+Date.now();b.disabled=true;
     db.doc('messages/'+id).set({id,texte:v,maj:new Date().toISOString()}).then(()=>{$('msg').value='';$('msgEtat').textContent='Envoyé à '+new Date().toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'})+' : la tour le lit à son prochain passage.'}).catch(()=>{$('msgEtat').textContent='Pas enregistré : réessaie.'}).finally(()=>{b.disabled=false})}
   if(b.dataset.t)envoyer('choix/'+b.dataset.t,{id:b.dataset.t,choix:b.dataset.c},b.dataset.c);
@@ -226,7 +238,7 @@ if(window.claude&&typeof window.claude.use==='function'){
     // 08-12 (réponses données deux fois) : un clic n'était retenu que dans l'onglet
     // ouvert ; la page rechargée (ou un autre appareil) remontrait les boutons jusqu'au passage de la tour. Le document déjà
     // dans la base compte maintenant comme « envoyé », partout.
-    const vider=col=>db.collection(col).onSnapshot(sn=>{const docs=sn.docs.filter(x=>x.exists);const vus=new Set(docs.map(x=>col+'/'+x.id));vus.forEach(k=>deja.add(k));let ch=false;for(const x of docs){const k=col+'/'+x.id;if(!(k in envois)){let v={};try{v=x.data()||{}}catch(e){}envois[k]=String(v.reponse||v.choix||v.action||(v.fait?'fait':'envoyé'));ch=true}}for(const k of Object.keys(envois))if(k.startsWith(col+'/')&&deja.has(k)&&!vus.has(k)){delete envois[k];deja.delete(k);ch=true}if(ch)rendre()},()=>{});
+    const vider=col=>db.collection(col).onSnapshot(sn=>{const docs=sn.docs.filter(x=>x.exists);const vus=new Set(docs.map(x=>col+'/'+x.id));vus.forEach(k=>deja.add(k));let ch=false;for(const x of docs){const k=col+'/'+x.id;if(!(k in envois)){let v={};try{v=x.data()||{}}catch(e){}envois[k]=String(v.reponse||v.choix||v.action||(v.retire?'retire':v.fait?'fait':'envoyé'));ch=true}}for(const k of Object.keys(envois))if(k.startsWith(col+'/')&&deja.has(k)&&!vus.has(k)){delete envois[k];deja.delete(k);ch=true}if(ch)rendre()},()=>{});
     vider('choix');vider('ordres');vider('reponses');vider('faits');
   });
 }
