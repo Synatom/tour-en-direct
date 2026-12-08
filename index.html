@@ -57,6 +57,16 @@ textarea:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
 .ou{font-size:14px;margin-top:6px;color:var(--mute);overflow-wrap:anywhere}
 .mestaches{grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr))}
 .vide{color:var(--mute);font-size:15px;padding:6px 0}
+.attentes{list-style:none;margin:0;padding:0;background:var(--panel);border-radius:6px;box-shadow:0 1px 2px rgb(0 0 0/.08)}
+.attentes li{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:0 14px;align-items:baseline;padding:10px 18px}
+.attentes li+li{box-shadow:inset 0 1px 0 light-dark(#edf0f2,#262b30)}
+.jours{font:800 26px/1.1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.jours small{font-size:14px;font-weight:600;color:var(--mute);margin-left:4px}
+.attentes .quoi{overflow-wrap:anywhere}
+.attentes .quoi span{color:var(--mute);font-size:14px}
+.attentes .quoi span::before{content:"· "}
+@media(max-width:600px){.attentes .quoi span{display:block}.attentes .quoi span::before{content:none}}
+.qui{font:600 14px Inter,sans-serif;margin-top:6px}
 table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:6px;font-size:14px}
 td,th{padding:9px 12px;text-align:left;vertical-align:top}
 th{font-weight:600;color:var(--mute);font-size:13px}
@@ -87,6 +97,7 @@ button.vis img{display:block;width:100%;height:auto}
   </div>
 </div>
 <main>
+  <section class="plein" id="secAttentes" hidden><h2>Qui attend</h2><ol class="attentes" id="attentes"></ol></section>
   <section class="plein" id="secResultats" hidden><h2>Résultats à regarder, puis approuver</h2><div class="cartes" id="resultats"></div></section>
   <section class="plein"><h2>Questions pour toi</h2><div class="cartes" id="questions"><div class="vide">Lecture…</div></div></section>
   <section class="plein"><h2>Tes tâches</h2><div class="cartes mestaches" id="mestaches"><div class="vide">Lecture…</div></div></section>
@@ -106,6 +117,16 @@ const NOMS={travaille:'Travaille',pause:'En pause',bloque:'Bloqué',erreur:'Erre
 const duree=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')}`:m?`${m} min`:`${s} s`};
 const heure=t=>t?new Date(t*1000).toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'}):'';
 let db=null, etat=null, envois={};
+// P5b : jours de calendrier entre AAAA-MM-JJ et aujourd'hui, à l'heure de l'appareil qui regarde.
+function joursDepuis(s){const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(s||'');if(!m)return null;const n=new Date();return Math.max(0,Math.round((Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())-Date.UTC(+m[1],m[2]-1,+m[3]))/86400000))}
+const enJours=n=>n===0?"depuis aujourd'hui":n===1?'depuis 1 jour':`depuis ${n} jours`;
+const parAttente=l=>[...l].sort((a,b)=>String(a.depuis||'9999').localeCompare(String(b.depuis||'9999')));
+const ligneQui=t=>{const n=joursDepuis(t.depuis);return t.attend&&n!=null?`<div class="qui">${esc(t.attend)} attend ${enJours(n)}</div>`:''};
+const OU_EN_EST={proposee:'à décider',oui:'en file',en_cours:'en cours',faite:'travail fini, attente pas encore levée',bloquee:'bloqué',erreur:'en erreur',arrete:'arrêté',toi:'à toi de jouer'};
+function ligneAttente(a){
+  const n=joursDepuis(a.depuis);
+  return `<li><div class="jours">${n}<small>${n>1?'jours':'jour'}</small></div><div class="quoi"><b>${esc(a.attend)} attend</b> · ${esc(a.titre)} <span>${esc(OU_EN_EST[a.statut]||a.statut||'')}</span></div></li>`;
+}
 function carteOuvrier(o){
   const now=Date.now()/1000, actif=o.etat==='travaille'||o.etat==='pause', fin=o.fin||now;
   const bloque=String(o.resultat||'').includes('BLOQUÉ'), e=envois['ordres/'+o.code];
@@ -119,7 +140,7 @@ function carteTache(t){
   const e=envois['choix/'+t.id], attente=t.statut==='oui';
   const btn=e?`<span class="envoye">${e==='oui'?'Oui envoyé':e==='non'?'Non envoyé':'Annulation envoyée'} : la tour l'applique au prochain passage.</span>`:attente?`<button class="non" data-t="${esc(t.id)}" data-c="annuler">Annuler</button>`:`<button class="oui" data-t="${esc(t.id)}" data-c="oui">Oui, commence</button><button class="non" data-t="${esc(t.id)}" data-c="non">Non</button>`;
   return `<div class="carte"><div class="haut"><span class="titre">${esc(t.titre)}</span></div>
-  <div class="ligne">${esc(t.projet||'')}${attente?" · approuvée, part dès qu'une place se libère":''}${t.statut==='erreur'?' · le lancement a échoué':''}</div>
+  ${ligneQui(t)}<div class="ligne">${esc(t.projet||'')}${attente?" · approuvée, part dès qu'une place se libère":''}${t.statut==='erreur'?' · le lancement a échoué':''}</div>
   ${t.pourquoi?`<div class="action">${esc(t.pourquoi)}</div>`:''}<div class="boutons">${btn}</div></div>`;
 }
 function carteQuestion(q){
@@ -141,7 +162,7 @@ document.addEventListener('keydown',e=>{if(!$('loupe').classList.contains('ouver
 function carteMaTache(t){
   const e=envois['faits/'+t.id];
   return `<div class="carte"><div class="haut"><span class="titre">${esc(t.titre)}</span></div>
-  ${t.detail?`<div class="action">${esc(t.detail)}</div>`:''}${t.ou?`<div class="ou">Où : ${esc(t.ou)}</div>`:''}
+  ${ligneQui(t)}${t.detail?`<div class="action">${esc(t.detail)}</div>`:''}${t.ou?`<div class="ou">Où : ${esc(t.ou)}</div>`:''}
   <div class="boutons">${e?'<span class="envoye">Noté : la tour le vérifie au prochain passage.</span>':`<button class="oui" data-f="${esc(t.id)}">C'est fait</button>`}</div></div>`;
 }
 function rendre(){
@@ -155,6 +176,9 @@ function rendre(){
   $('barre').style.width=Math.min(100,encours.length/vise*100)+'%';
   const age=now-(Number(d.maj)||0), sem=d.jauge&&d.jauge.semaine;
   $('chiffres').innerHTML=`<span><b>${(Array.isArray(d.questions)?d.questions:[]).length}</b> questions</span><span><b>${(Array.isArray(d.mes_taches)?d.mes_taches:[]).length}</b> tâches pour toi</span><span><b>${taches.filter(t=>t.statut==='proposee').length}</b> à décider</span><span><b>${taches.filter(t=>t.statut==='oui').length}</b> en file</span><span><b>${finies.length}</b> terminées</span>${sem!=null?`<span>compte : <b>${esc(sem)} %</b> de la semaine</span>`:''}<span class="${age>900?'alerte':''}">tour : ${age>900?'pas de nouvelles depuis '+duree(age):'à jour à '+heure(d.maj)}</span>`;
+  const at=parAttente((Array.isArray(d.attentes)?d.attentes:[]).filter(a=>a&&a.attend&&joursDepuis(a.depuis)!=null));
+  $('attentes').innerHTML=at.map(ligneAttente).join('');
+  $('secAttentes').hidden=!at.length;
   const qs=Array.isArray(d.questions)?d.questions:[];
   const brouillons={},actif=document.activeElement&&document.activeElement.id;
   document.querySelectorAll('#questions textarea,#resultats textarea').forEach(t=>{brouillons[t.id]=t.value});
@@ -165,9 +189,9 @@ function rendre(){
   document.querySelectorAll('#questions textarea,#resultats textarea').forEach(t=>{if(brouillons[t.id])t.value=brouillons[t.id]});
   if(actif&&actif.startsWith('lib-')&&$(actif)){const t=$(actif);t.focus();t.setSelectionRange(t.value.length,t.value.length)}
   const mt=Array.isArray(d.mes_taches)?d.mes_taches:[];
-  $('mestaches').innerHTML=mt.map(carteMaTache).join('')||'<div class="vide">Rien à faire de ton côté.</div>';
+  $('mestaches').innerHTML=parAttente(mt).map(carteMaTache).join('')||'<div class="vide">Rien à faire de ton côté.</div>';
   $('encours').innerHTML=encours.map(carteOuvrier).join('')||'<div class="vide">Aucun ouvrier au travail.</div>';
-  $('asuivre').innerHTML=taches.filter(t=>['proposee','oui','erreur'].includes(t.statut)).map(carteTache).join('')||'<div class="vide">Rien à décider.</div>';
+  $('asuivre').innerHTML=parAttente(taches.filter(t=>['proposee','oui','erreur'].includes(t.statut))).map(carteTache).join('')||'<div class="vide">Rien à décider.</div>';
   $('finies').innerHTML=finies.map(carteOuvrier).join('')||'<div class="vide">Rien de terminé aujourd\'hui.</div>';
   const f=Array.isArray(d.fenetres)?d.fenetres:[];
   $('fenetres').innerHTML=f.length?`<table class="stack"><thead><tr><th>Fenêtre</th><th>Statut</th><th>Dossier</th></tr></thead><tbody>${f.map(x=>`<tr><td data-l="Fenêtre">${esc(x.nom)}</td><td data-l="Statut">${esc({busy:'travaille',idle:'au repos',waiting:'attend une réponse'}[x.statut]||x.statut||'')}</td><td data-l="Dossier">${esc(x.dossier)}</td></tr>`).join('')}</tbody></table>`:'<div class="vide">Aucune.</div>';
