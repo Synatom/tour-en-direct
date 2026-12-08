@@ -60,6 +60,15 @@ textarea:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
 .ou{font-size:14px;margin-top:6px;color:var(--mute);overflow-wrap:anywhere}
 .mestaches{grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr))}
 .vide{color:var(--mute);font-size:15px;padding:6px 0}
+.demandes{grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));align-items:start}
+.filtre{display:flex;gap:8px;margin:0 0 12px}
+.filtre button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.quand{font-size:13px;color:var(--mute)}
+.fait{background:#1d7a46}.pret{background:var(--bleu)}.encours{background:var(--ambre)}.toi{background:var(--rouge)}.neutre{background:var(--gris)}
+blockquote{margin:10px 0 0;padding:0 0 0 12px;border-left:3px solid var(--bouton);font:500 16px/1.45 Inter,sans-serif;overflow-wrap:anywhere}
+button.lien{background:transparent;color:var(--bleu);padding:0;text-decoration:underline;text-underline-offset:3px}
+:root[data-theme=dark] button.lien{color:#7fa8f5}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) button.lien{color:#7fa8f5}}
 .attentes{list-style:none;margin:0;padding:0;background:var(--panel);border-radius:6px;box-shadow:0 1px 2px rgb(0 0 0/.08)}
 .attentes li{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:0 14px;align-items:baseline;padding:10px 18px}
 .attentes li+li{box-shadow:inset 0 1px 0 light-dark(#edf0f2,#262b30)}
@@ -103,6 +112,7 @@ button.vis img{display:block;width:100%;height:auto}
   <section class="plein" id="secAttentes" hidden><h2>Qui attend</h2><ol class="attentes" id="attentes"></ol></section>
   <section class="plein" id="secResultats" hidden><h2>Résultats à regarder, puis approuver</h2><div class="cartes" id="resultats"></div></section>
   <section class="plein"><h2>Questions pour toi</h2><div class="cartes" id="questions"><div class="vide">Lecture…</div></div></section>
+  <section class="plein"><h2>Tes demandes</h2><div class="filtre" role="group" aria-label="Montrer"><button data-fd="tout" aria-pressed="false">Tout</button><button data-fd="pasfini" aria-pressed="true">Pas fini</button></div><div class="cartes demandes" id="demandes"><div class="vide">Lecture…</div></div></section>
   <section class="plein"><h2>Tes tâches</h2><div class="cartes mestaches" id="mestaches"><div class="vide">Lecture…</div></div></section>
   <section class="plein"><h2>Écrire à la tour</h2><div class="carte"><div class="ecrire" style="margin-top:0"><label for="msg">Une demande, une précision, une correction : la tour la lit à son prochain passage (10 minutes au plus) et l'applique.</label><textarea id="msg" rows="3"></textarea><div class="boutons"><button class="oui" id="msgEnvoyer">Envoyer à la tour</button><span class="envoye" id="msgEtat"></span></div></div></div></section>
   <section><h2>Tâches à suivre</h2><div class="cartes" id="asuivre"></div></section>
@@ -120,6 +130,46 @@ const NOMS={travaille:'Travaille',pause:'En pause',bloque:'Bloqué',erreur:'Erre
 const duree=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')}`:m?`${m} min`:`${s} s`};
 const heure=t=>t?new Date(t*1000).toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'}):'';
 let db=null, etat=null, envois={}, aRetirer=null;
+// « Tes demandes » : le texte tapé, les cases ouvertes et les envois vivent ici, pas dans la page qui se redessine.
+let filtreD='pasfini', htmlD='';
+const brouillonD={}, ouverteD={}, envoiD={};
+let enBaseD=new Set();
+const PASTILLES=[['✅','fait','Fait'],['📦','pret','Prêt'],['🟡','encours','En cours'],['⛔','toi','Attend ta réponse']];
+const pastille=s=>PASTILLES.find(p=>String(s||'').startsWith(p[0]))||['','neutre','Noté'];
+function carteDemande(x){
+  const id=esc(x.id), [signe,classe,nom]=pastille(x.statut), rep=String(x.statut||'').slice(signe.length).trim();
+  const etatE=envoiD[x.id], parti=etatE==='envoye'||enBaseD.has(x.id);
+  const ouverte=ouverteD[x.id]??(classe==='toi'&&!parti&&!x.repondu);
+  const suivi=parti?'<span class="envoye" role="status">Envoyé à la tour</span>':x.repondu?`<span class="envoye">Reçu par la tour : « ${esc(x.repondu)} »</span>`:'';
+  const caseR=ouverte?`<div class="ecrire"><label for="rep-${id}">Ta réponse :</label><textarea id="rep-${id}" data-td="${id}" rows="2"></textarea><div class="boutons"><button class="oui" data-de="${id}"${etatE==='cours'?' disabled':''}>Envoyer</button>${etatE==='rate'?'<span class="alerte" role="alert">Pas enregistré : réessaie.</span>':''}</div></div>`:'';
+  return `<div class="carte"><div class="haut"><span class="etat ${classe}">${nom}</span><span class="quand">${esc(x.quand)}</span></div>
+  <blockquote>${esc(x.mots)}</blockquote>${rep?`<div class="action">${esc(rep)}</div>`:''}${x.ou&&x.ou!=='—'?`<div class="ou">Où : ${esc(x.ou)}</div>`:''}
+  <div class="boutons">${suivi}<button class="lien" data-dr="${id}" aria-expanded="${ouverte}">${ouverte?'Fermer':'Répondre'}</button></div>${caseR}</div>`;
+}
+function focusDemande(cle,id){const b=[...$('demandes').querySelectorAll('button,textarea')].find(x=>x.dataset[cle]===id);if(b)b.focus({preventScroll:true})}
+function rendreDemandes(){
+  const toutes=etat&&Array.isArray(etat.demandes)?etat.demandes:[];
+  // Une demande passée à « Fait » pendant qu'il écrit dessus reste affichée tant que son texte n'est pas parti.
+  const l=toutes.filter(x=>filtreD==='tout'||pastille(x.statut)[1]!=='fait'||(brouillonD[x.id]||'').trim());
+  const html=l.map(carteDemande).join('')||`<div class="vide">${toutes.length?'Tout est fait.':'Aucune demande notée.'}</div>`;
+  document.querySelectorAll('[data-fd]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.fd===filtreD));
+  if(html===htmlD)return; // rien de changé : la case en cours de frappe (ou de dictée) n'est pas touchée
+  const a=document.activeElement, dedans=a&&$('demandes').contains(a);
+  const cle=dedans?['td','dr','de'].find(k=>k in a.dataset):null, fid=cle&&a.dataset[cle];
+  const sel=cle==='td'?[a.selectionStart,a.selectionEnd]:null;
+  $('demandes').innerHTML=htmlD=html;
+  $('demandes').querySelectorAll('textarea').forEach(t=>{t.value=brouillonD[t.dataset.td]||''});
+  if(cle){focusDemande(cle,fid);if(sel&&document.activeElement.dataset.td===fid)document.activeElement.setSelectionRange(...sel)}
+}
+function envoyerDemande(id){
+  const x=(etat&&Array.isArray(etat.demandes)?etat.demandes:[]).find(z=>z.id===id), v=(brouillonD[id]||'').trim();
+  if(!db||!x||!v||envoiD[id]==='cours')return;
+  const m='m'+Date.now();envoiD[id]='cours';rendre();
+  // Même mécanisme que « Écrire à la tour » : un document dans messages/.
+  db.doc('messages/'+m).set({id:m,texte:v,demande:id,vu:x.v||'',mots:Array.from(String(x.mots||'')).slice(0,120).join(''),maj:new Date().toISOString()})
+    .then(()=>{envoiD[id]='envoye';if((brouillonD[id]||'').trim()===v){delete brouillonD[id];delete ouverteD[id]}})
+    .catch(()=>{envoiD[id]='rate'}).finally(rendre);
+}
 // P5b : jours de calendrier entre AAAA-MM-JJ et aujourd'hui, à l'heure de l'appareil qui regarde.
 function joursDepuis(s){const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(s||'');if(!m)return null;const n=new Date();return Math.max(0,Math.round((Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())-Date.UTC(+m[1],m[2]-1,+m[3]))/86400000))}
 const enJours=n=>n===0?"depuis aujourd'hui":n===1?'depuis 1 jour':`depuis ${n} jours`;
@@ -172,6 +222,9 @@ function carteMaTache(t){
 function focusTache(cle,id){const b=[...$('mestaches').querySelectorAll('button')].find(x=>x.dataset[cle]===id);if(b)b.focus({preventScroll:true})}
 function rendre(){
   if(!etat)return;
+  // Ce qui change au-dessus de la case où il écrit (nouvelle demande, question) ne la fait pas bouger à l'écran.
+  const saisie=document.activeElement&&document.activeElement.tagName==='TEXTAREA'?document.activeElement.id:null;
+  const haut0=saisie?$(saisie).getBoundingClientRect().top:0;
   const d=etat, os=Array.isArray(d.ouvriers)?d.ouvriers:[], now=Date.now()/1000;
   const encours=os.filter(o=>o.etat==='travaille'||o.etat==='pause');
   const finies=os.filter(o=>!(o.etat==='travaille'||o.etat==='pause')).sort((a,b)=>(b.fin||0)-(a.fin||0));
@@ -192,7 +245,8 @@ function rendre(){
   $('secResultats').hidden=!avecImages.length;
   $('questions').innerHTML=sansImages.map(carteQuestion).join('')||'<div class="vide">Aucune question pour l\'instant.</div>';
   document.querySelectorAll('#questions textarea,#resultats textarea').forEach(t=>{if(brouillons[t.id])t.value=brouillons[t.id]});
-  if(actif&&actif.startsWith('lib-')&&$(actif)){const t=$(actif);t.focus();t.setSelectionRange(t.value.length,t.value.length)}
+  if(actif&&actif.startsWith('lib-')&&$(actif)){const t=$(actif);t.focus({preventScroll:true});t.setSelectionRange(t.value.length,t.value.length)}
+  rendreDemandes();
   const mt=Array.isArray(d.mes_taches)?d.mes_taches:[];
   // La page se redessine toutes les 15 s : le bouton qui avait le focus le garde (la confirmation vit dans aRetirer).
   const f0=document.activeElement, cle=f0&&$('mestaches').contains(f0)?['f','r1','ro','rn'].find(k=>k in f0.dataset):null, fid=cle&&f0.dataset[cle];
@@ -204,6 +258,7 @@ function rendre(){
   const f=Array.isArray(d.fenetres)?d.fenetres:[];
   $('fenetres').innerHTML=f.length?`<table class="stack"><thead><tr><th>Fenêtre</th><th>Statut</th><th>Dossier</th></tr></thead><tbody>${f.map(x=>`<tr><td data-l="Fenêtre">${esc(x.nom)}</td><td data-l="Statut">${esc({busy:'travaille',idle:'au repos',waiting:'attend une réponse'}[x.statut]||x.statut||'')}</td><td data-l="Dossier">${esc(x.dossier)}</td></tr>`).join('')}</tbody></table>`:'<div class="vide">Aucune.</div>';
   $('journal').textContent=(Array.isArray(d.journal)?d.journal:[]).join('\n')||'Rien encore.';
+  if(saisie&&$(saisie)){const d1=$(saisie).getBoundingClientRect().top-haut0;if(Math.abs(d1)>1)scrollBy(0,d1)}
 }
 function envoyer(chemin,corps,cle){
   if(!db)return;
@@ -217,6 +272,9 @@ document.addEventListener('click',e=>{
   if(b.id==='loupeFermer'){loupeFermer();return}
   if(b.id==='loupePrec'){loupeAller(-1);return}
   if(b.id==='loupeSuiv'){loupeAller(1);return}
+  if(b.dataset.fd){filtreD=b.dataset.fd;rendre()}
+  if(b.dataset.dr){const id=b.dataset.dr, ouvre=b.getAttribute('aria-expanded')!=='true';ouverteD[id]=ouvre;if(envoiD[id]==='rate')delete envoiD[id];rendre();focusDemande(ouvre?'td':'dr',id)}
+  if(b.dataset.de)envoyerDemande(b.dataset.de);
   if(b.dataset.q)envoyer('reponses/'+b.dataset.q,{id:b.dataset.q,reponse:b.dataset.r},b.dataset.r);
   if(b.dataset.ql){const t=$('lib-'+b.dataset.ql),v=(t&&t.value||'').trim();if(v)envoyer('reponses/'+b.dataset.ql,{id:b.dataset.ql,reponse:v,libre:true},v)}
   if(b.dataset.f)envoyer('faits/'+b.dataset.f,{id:b.dataset.f,fait:true},'fait');
@@ -229,6 +287,8 @@ document.addEventListener('click',e=>{
   if(b.dataset.t)envoyer('choix/'+b.dataset.t,{id:b.dataset.t,choix:b.dataset.c},b.dataset.c);
   if(b.dataset.o){if(b.dataset.a==='arreter'&&!b.dataset.sur){b.dataset.sur=1;b.textContent='Sûr ? Arrêter';return}envoyer('ordres/'+b.dataset.o,{code:b.dataset.o,action:b.dataset.a},b.dataset.a)}
 });
+// La case garde son texte hors de la page ; dès qu'il tape, elle reste ouverte même si le statut change.
+document.addEventListener('input',e=>{const id=e.target.dataset&&e.target.dataset.td;if(id){brouillonD[id]=e.target.value;ouverteD[id]=true}});
 if(window.claude&&typeof window.claude.use==='function'){
   window.claude.use('db').then(d=>{
     if(!d){$('chiffres').textContent='Connecte-toi à claude.ai pour voir la tour.';return}
@@ -240,6 +300,9 @@ if(window.claude&&typeof window.claude.use==='function'){
     // dans la base compte maintenant comme « envoyé », partout.
     const vider=col=>db.collection(col).onSnapshot(sn=>{const docs=sn.docs.filter(x=>x.exists);const vus=new Set(docs.map(x=>col+'/'+x.id));vus.forEach(k=>deja.add(k));let ch=false;for(const x of docs){const k=col+'/'+x.id;if(!(k in envois)){let v={};try{v=x.data()||{}}catch(e){}envois[k]=String(v.reponse||v.choix||v.action||(v.retire?'retire':v.fait?'fait':'envoyé'));ch=true}}for(const k of Object.keys(envois))if(k.startsWith(col+'/')&&deja.has(k)&&!vus.has(k)){delete envois[k];deja.delete(k);ch=true}if(ch)rendre()},()=>{});
     vider('choix');vider('ordres');vider('reponses');vider('faits');
+    // Réponse à une demande pas encore lue par la tour : « Envoyé à la tour » aussi après rechargement ou ailleurs.
+    db.collection('messages').onSnapshot(sn=>{const n=new Set();for(const x of sn.docs.filter(z=>z.exists)){try{const v=x.data()||{};if(v.demande)n.add(String(v.demande))}catch(e){}}
+      for(const id of enBaseD)if(!n.has(id)&&envoiD[id]==='envoye')delete envoiD[id];enBaseD=n;rendre()},()=>{});
   });
 }
 setInterval(rendre,15000);
