@@ -170,6 +170,9 @@ let db=null, etat=null, envois={}, aRetirer=null;
 let filtreD='pasfini', htmlD='';
 const brouillonD={}, ouverteD={}, envoiD={};
 let enBaseD=new Set();
+// Une demande = un document demandes/<id>. null = collection pas encore lue ; vide = on lit encore etat.demandes.
+let collD=null;
+const demandes=()=>collD&&collD.length?collD:etat&&Array.isArray(etat.demandes)?etat.demandes:[];
 const PASTILLES=[['✅','fait','Fait'],['📦','pret','Prêt'],['🟡','encours','En cours'],['⛔','toi','Attend ta réponse']];
 const pastille=s=>PASTILLES.find(p=>String(s||'').startsWith(p[0]))||['','neutre','Noté'];
 function carteDemande(x){
@@ -184,7 +187,8 @@ function carteDemande(x){
 }
 function focusDemande(cle,id){const b=[...$('listeDemandes').querySelectorAll('button,textarea')].find(x=>x.dataset[cle]===id);if(b)b.focus({preventScroll:true})}
 function rendreDemandes(){
-  const toutes=etat&&Array.isArray(etat.demandes)?etat.demandes:[];
+  const toutes=demandes();
+  if(!toutes.length&&collD===null)return; // « Lecture… » reste tant que la collection n'est pas arrivée
   // Une demande passée à « Fait » pendant qu'il écrit dessus reste affichée tant que son texte n'est pas parti.
   const l=toutes.filter(x=>filtreD==='tout'||pastille(x.statut)[1]!=='fait'||(brouillonD[x.id]||'').trim());
   const html=l.map(carteDemande).join('')||`<div class="vide">${toutes.length?'Tout est fait.':'Aucune demande notée.'}</div>`;
@@ -198,7 +202,7 @@ function rendreDemandes(){
   if(cle){focusDemande(cle,fid);if(sel&&document.activeElement.dataset.td===fid)document.activeElement.setSelectionRange(...sel)}
 }
 function envoyerDemande(id){
-  const x=(etat&&Array.isArray(etat.demandes)?etat.demandes:[]).find(z=>z.id===id), v=(brouillonD[id]||'').trim();
+  const x=demandes().find(z=>z.id===id), v=(brouillonD[id]||'').trim();
   if(!db||!x||!v||envoiD[id]==='cours')return;
   const m='m'+Date.now();envoiD[id]='cours';rendre();
   // Même mécanisme que « Écrire à la tour » : un document dans messages/.
@@ -296,7 +300,7 @@ function rendre(){
   $('texteJournal').textContent=(Array.isArray(d.journal)?d.journal:[]).join('\n')||'Rien encore.';
   // Pastilles des onglets : ce qui attend encore quelque chose de lui (ou tourne, pour Terminaux). Zéro = pas de pastille.
   const nb={questions:qs.filter(q=>!envois['reponses/'+q.id]).length,
-    demandes:(Array.isArray(d.demandes)?d.demandes:[]).filter(x=>pastille(x.statut)[1]!=='fait').length,
+    demandes:demandes().filter(x=>pastille(x.statut)[1]!=='fait').length,
     taches:mt.filter(t=>!envois['faits/'+t.id]).length, terminaux:encours.length};
   for(const k in nb)$('c-'+k).textContent=nb[k]||'';
   $('c-questions').classList.toggle('chaud',nb.questions>0);
@@ -363,6 +367,8 @@ if(window.claude&&typeof window.claude.use==='function'){
     if(!d){$('chiffres').textContent='Connecte-toi à claude.ai pour voir la tour.';return}
     db=d;
     db.collection('tableau').onSnapshot(sn=>{const x=sn.docs.find(z=>z.id==='etat'&&z.exists);if(x){etat=x.data();rendre()}else{$('encours').innerHTML='<div class="vide">La tour n\'a encore rien écrit.</div>'}},()=>{$('chiffres').innerHTML='<span class="alerte">Lien coupé : recharge la page.</span>'});
+    db.collection('demandes').onSnapshot(sn=>{const l=[];for(const x of sn.docs.filter(z=>z.exists)){try{const v=x.data();if(v&&v.id)l.push(v)}catch(e){}}
+      collD=l.sort((a,b)=>(Number(b.ordre)||0)-(Number(a.ordre)||0));rendre()},()=>{collD=collD||[];rendre()});
     const deja=new Set();
     // 08-12 (réponses données deux fois) : un clic n'était retenu que dans l'onglet
     // ouvert ; la page rechargée (ou un autre appareil) remontrait les boutons jusqu'au passage de la tour. Le document déjà
