@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tour en direct</title>
-<meta name="claude:search" content="Tableau de bord d'une équipe de travail en direct : ce qui attend ton geste, les terminaux au travail, la file des tâches, les demandes et leur statut réel. On lance une tâche, on répond, on coche ses tâches. Cartes simples sur fond clair.">
+<meta name="claude:search" content="Tableau de bord d'une équipe de travail en direct : les réponses de la tour à lire, ce qui attend ton geste, les terminaux au travail, la file des tâches, les demandes et leur statut réel. On lance une tâche, on répond, on coche ses tâches. Cartes simples sur fond clair.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -76,6 +76,11 @@ button.non{background:transparent;box-shadow:inset 0 0 0 2px var(--bouton)}
 button:disabled{opacity:.5;cursor:default}
 button.retirer{background:transparent;color:var(--mute);font-weight:500;padding:0 12px}
 button.lien{background:transparent;color:var(--lien);padding:0 4px;text-decoration:underline;text-underline-offset:3px;font-weight:500}
+.envoye.tard{color:light-dark(#8f5300,#f2a922);font-weight:600}
+#secReponses{margin:6px 0 16px}
+.rep .haut{justify-content:space-between;align-items:baseline}
+.rep .corps p{margin:8px 0 0;font-size:15.5px;line-height:1.5;max-width:72ch;overflow-wrap:anywhere}
+#secArchives{margin-top:24px}
 .confirme{flex-basis:100%;font:600 14px Inter,sans-serif}
 .envoye{font-size:14px;color:var(--mute)}
 textarea{font:16px/1.45 Inter,sans-serif;width:100%;min-height:64px;padding:10px 12px;border-radius:6px;border:0;background:var(--bg);color:var(--ink);resize:vertical}
@@ -157,6 +162,7 @@ button.vis img{display:block;width:100%;height:auto}
   </div>
 </div>
 <main>
+  <section id="secReponses" hidden aria-label="Réponses de la tour"><h2>Réponses de la tour <small id="sousReponses"></small></h2><div class="cartes grille" id="reponses"></div></section>
   <div class="panneau" role="tabpanel" id="p-maintenant" aria-labelledby="o-maintenant" tabindex="0">
     <div class="colonnes">
       <section id="secAtoi"><h2>À toi <small id="sousAtoi"></small></h2><div class="cartes" id="atoi"><div class="vide">Lecture…</div></div></section>
@@ -192,6 +198,7 @@ button.vis img{display:block;width:100%;height:auto}
     <section><h2>Journal</h2><div class="journal" id="texteJournal"></div></section>
     <section><details id="detFenetres"><summary>Anciennes fenêtres encore ouvertes <span class="compte" id="nbFenetres"></span></summary><div id="fenetres"></div></details></section>
   </div>
+  <section id="secArchives" hidden><details id="detArchives"><summary><span>Archives (<span id="nbArchives">0</span>)</span></summary><div class="cartes grille" id="archivesR"></div></details></section>
 </main>
 <div id="loupe" role="dialog" aria-modal="true" aria-label="Image en grand"><div class="nav"><button id="loupePrec" aria-label="Image précédente">←</button><button id="loupeSuiv" aria-label="Image suivante">→</button><button id="loupeFermer">Fermer</button></div><img id="loupeImg" alt=""><div class="leg" id="loupeLeg"></div></div>
 <script>
@@ -237,14 +244,30 @@ function peindre(id,html){
 }
 // ---- Lance la suite (deux touchers, comme « Arrêter »)
 const PORTEURS={tour:'la tour',toi:'toi',Codex:'Codex',client:'le client'};
-const aLui=p=>p.qui==='tour'||p.qui==='toi';
-function blocReste(p,zone){
+// PAGE-REPONSES-LU : « Lance la suite » seulement quand la suite est à la tour. Si le reste est à lui (qui = toi), aucun
+// bouton : la case « Réponds ici » (messages/, comme « Répondre »).
+const reponseIci=p=>!!p.reste&&p.qui==='toi';
+const suiteClic=new Set(); // ses clics « Lance la suite » de cette séance : la carte ne retrouve pas le bouton entre deux passages
+const hhmm=t=>{const d=new Date(t*1000);return `${String(d.getHours()).padStart(2,'0')} h ${String(d.getMinutes()).padStart(2,'0')}`};
+// Où en est son clic : l'heure du dernier passage (etat.clics_lus) + 10 min ; orange au-delà de 20 min sans passage (comme l'en-tête).
+function recuTour(){
+  const lu=Number(etat&&etat.clics_lus), now=Date.now()/1000;
+  if(!lu)return {t:'Reçu. La tour le lit à son prochain passage.',tard:false};
+  const prevu=lu+600;
+  if(now>lu+1200)return {t:`Reçu, mais la tour est occupée : ton clic attend (dernier passage il y a ${duree(now-lu)}).`,tard:true};
+  if(now>prevu)return {t:`Reçu. La tour le lit au prochain passage, qui avait du retard (prévu à ${hhmm(prevu)}).`,tard:false};
+  return {t:`Reçu. La tour le lit au prochain passage (au plus tard ${hhmm(prevu)}).`,tard:false};
+}
+function blocReste(p,zone,sansCase){
   if(!p.reste)return '';
   const id=esc(p.id), z=zone||'';
-  const btn=!aLui(p)?'':envois['ordres/suite-'+p.id]||p.repondu==='Lance la suite'?'<span class="envoye" role="status">Suite demandée : la tour s\'en occupe à son passage.</span>'
+  const enBase=!!envois['ordres/suite-'+p.id], lue=!enBase&&(suiteClic.has(p.id+'|'+(p.v||''))||p.repondu==='Lance la suite');
+  const rc=enBase?recuTour():null;
+  const btn=p.qui!=='tour'?'':enBase?`<span class="envoye${rc.tard?' tard':''}" role="status">${esc(rc.t)}</span>`
+    :lue?'<span class="envoye" role="status">La tour a lu ta demande : la suite n\'est pas encore faite.</span>'
     :aLancer&&aLancer.id===p.id&&aLancer.v===(p.v||'')?`<button class="oui" data-so="${id}" data-k="so${z}${id}">Oui, lance</button><button class="non" data-sn="${id}" data-k="sn${z}${id}">Pas maintenant</button>`
     :`<button class="oui" data-su="${id}" data-k="su${z}${id}">Lance la suite</button>`;
-  return `<div class="reste"><p><b>Il reste :</b> ${esc(p.reste)}</p><div class="boutons"><span class="porteur">Qui : ${esc(PORTEURS[p.qui]||p.qui)}</span>${btn}</div></div>`;
+  return `<div class="reste"><p><b>Il reste :</b> ${esc(p.reste)}</p><div class="boutons"><span class="porteur">Qui : ${esc(PORTEURS[p.qui]||p.qui)}</span>${btn}</div>${reponseIci(p)&&!sansCase?boiteReponse(p,z,true,'Réponds ici :'):''}</div>`;
 }
 // ---- « C'est fini » sur une carte sans personne : la tour écrit le ✅ au registre, la carte attend d'ici là.
 const fermee=p=>p.ferme===true||(p.etat==='personne'&&!!envois['ordres/fermer-'+p.id]);
@@ -257,13 +280,12 @@ function btnFini(p){
     ?`<div class="boutons"><span class="confirme">Fermer cette demande ?</span><button class="oui" data-fo="${id}" data-k="fo${id}">Oui, c'est fini</button><button class="non" data-fn="${id}" data-k="fn${id}">Pas encore</button></div>`
     :`<div class="boutons"><button data-fe="${id}" data-k="fe${id}">C'est fini</button></div>`;
 }
-const coutCarte=c=>Number(c.cout)>0?`<span class="quand">Coût : ${Number(c.cout).toFixed(2)} $</span>`:'';
 // ---- Répondre à une partie (messages/, comme « Écrire à la tour », avec l'id et l'empreinte vue)
-function boiteReponse(p,zone,ouvreSiRien){
+function boiteReponse(p,zone,ouvreSiRien,libelle){
   const id=esc(p.id), etatE=envoiD[p.id], parti=etatE==='envoye'||enBaseD.has(p.id);
-  const ouverte=ouverteD[zone+p.id]??(ouvreSiRien&&!parti&&!p.repondu);
+  const ouverte=ouverteD[zone+p.id]??(ouvreSiRien&&!parti&&(!p.repondu||p.repondu==='Lance la suite'));
   const suivi=parti?'<span class="envoye" role="status">Envoyé à la tour</span>':'';
-  const caseR=ouverte?`<div class="ecrire"><label for="rep-${zone}${id}">Ta réponse :</label><textarea id="rep-${zone}${id}" data-td="${id}" rows="2"></textarea><div class="boutons"><button class="oui" data-de="${id}" data-k="de${zone}${id}"${etatE==='cours'?' disabled':''}>Envoyer</button>${etatE==='rate'?'<span class="alerte" role="alert">Pas enregistré : réessaie.</span>':''}</div></div>`:'';
+  const caseR=ouverte?`<div class="ecrire"><label for="rep-${zone}${id}">${esc(libelle||'Ta réponse :')}</label><textarea id="rep-${zone}${id}" data-td="${id}" rows="2"></textarea><div class="boutons"><button class="oui" data-de="${id}" data-k="de${zone}${id}"${etatE==='cours'?' disabled':''}>Envoyer</button>${etatE==='rate'?'<span class="alerte" role="alert">Pas enregistré : réessaie.</span>':''}</div></div>`:'';
   return `<div class="boutons">${suivi}<button class="lien" data-dr="${id}" data-z="${zone}" data-k="dr${zone}${id}" aria-expanded="${ouverte}">${ouverte?'Fermer':'Répondre'}</button></div>${caseR}`;
 }
 function envoyerDemande(id){
@@ -289,9 +311,9 @@ function carteDemande(c){
   const t=cibleDe(c), autres=c.parties.length>1;
   const ph=fermee(t)?"Fermée par toi, la tour l'écrit.":phrase(t);
   const parts=autres?`<details><summary>Ses ${c.parties.length} parties</summary><ul class="parties">${c.parties.map(p=>`<li>${pillP(p)}<span>${esc(p.mots)}</span><span class="st">${esc(sansPastille(p.statut))}</span></li>`).join('')}</ul></details>`:'';
-  return `<div class="carte" id="d-${esc(c.id)}"><div class="haut">${fermee(t)?pastilleFermee:pill(c.etat)}<span class="quand">${esc(c.quand)}</span>${coutCarte(c)}</div>
-  <blockquote>${esc(c.mots)}</blockquote>${autres&&t.id!==c.id?`<div class="ligne">Partie : ${esc(t.mots)}</div>`:''}${ph?`<div class="action" role="status">${ph}</div>`:''}${blocReste(t,'d')}${btnFini(t)}
-  ${c.ou&&c.ou!=='—'?`<div class="ou">Où : ${esc(c.ou)}</div>`:''}${parts}${c.etat==='fini'?'':boiteReponse(t,'d',c.etat==='toi'&&!t.reste)}</div>`;
+  return `<div class="carte" id="d-${esc(c.id)}"><div class="haut">${fermee(t)?pastilleFermee:pill(c.etat)}<span class="quand">${esc(c.quand)}</span></div>
+  <blockquote>${esc(c.mots)}</blockquote>${autres&&t.id!==c.id?`<div class="ligne">Partie : ${esc(t.mots)}</div>`:''}${ph?`<div class="action" role="status">${ph}</div>`:''}${blocReste(t,'d',c.etat==='fini')}${btnFini(t)}
+  ${c.ou&&c.ou!=='—'?`<div class="ou">Où : ${esc(c.ou)}</div>`:''}${parts}${c.etat==='fini'||reponseIci(t)?'':boiteReponse(t,'d',c.etat==='toi'&&!t.reste)}</div>`;
 }
 function rendreDemandes(){
   const toutes=cartesD();
@@ -323,7 +345,7 @@ function carteOuvrier(o){
   const bloque=o.etat==='bloque', e=envois['ordres/'+o.code], c=esc(o.code);
   const btn=e?`<span class="envoye">Demandé : la tour s'en occupe au prochain passage.</span>`:actif?(o.etat==='pause'?`<button data-o="${c}" data-a="reprendre" data-k="re${c}">Reprendre</button>`:`<button data-o="${c}" data-a="pause" data-k="pa${c}">Pause</button>`)+`<button class="non" data-o="${c}" data-a="arreter" data-k="ar${c}">Arrêter</button>`:`<button class="non" data-o="${c}" data-a="retirer" data-k="rt${c}">Retirer</button>`;
   return `<div class="carte"><div class="haut"><span class="etat ${esc(o.etat)}">${o.etat==='travaille'?'<span class="point"></span>':''}${esc(NOMS[o.etat]||o.etat)}</span><span class="titre">${esc(o.titre||o.code)}</span></div>
-  <div class="ligne">${c} · ${actif?'depuis':'en'} ${duree(fin-(o.debut||fin))}${o.cout?` · ${Number(o.cout).toFixed(2)} $`:''}${!actif&&o.fin?` · fini à ${heure(o.fin)}`:''}</div>
+  <div class="ligne">${c} · ${actif?'depuis':'en'} ${duree(fin-(o.debut||fin))}${!actif&&o.fin?` · fini à ${heure(o.fin)}`:''}</div>
   ${actif?`<div class="action">${esc(o.action||'')}</div>`:`<div class="texte ${bloque?'rouge':''}">${esc(o.resultat||'')}</div>`}${lienDemande(o.pour)}
   <div class="boutons">${btn}</div></div>`;
 }
@@ -362,15 +384,37 @@ function carteMaTache(t,zone){
 const origine=c=>`<div class="ligne clamp">Demande : <button class="lien" data-va="${esc(c.id)}" data-k="vo${esc(c.id)}">${esc(entreGuillemets(c.mots))}</button></div>`;
 function carteAtoi(c,p){
   const part=p.id!==c.id;
-  return `<div class="carte"><div class="haut">${pill('toi')}<span class="quand">${esc(c.quand)}</span>${coutCarte(c)}</div>${part?`<div class="titre" style="margin-top:6px">${esc(p.mots)}</div>${origine(c)}`:`<blockquote>${esc(c.mots)}</blockquote>`}
-  ${p.reste?blocReste(p,'m'):`<div class="action">${phrase(p)}</div>`}${boiteReponse(p,'m',!p.reste)}</div>`;
+  return `<div class="carte"><div class="haut">${pill('toi')}<span class="quand">${esc(c.quand)}</span></div>${part?`<div class="titre" style="margin-top:6px">${esc(p.mots)}</div>${origine(c)}`:`<blockquote>${esc(c.mots)}</blockquote>`}
+  ${p.reste?blocReste(p,'m'):`<div class="action">${phrase(p)}</div>`}${reponseIci(p)?'':boiteReponse(p,'m',!p.reste)}</div>`;
 }
 function cartePret(c,p){
-  return `<div class="carte"><div class="haut">${pill(p.etat)}<span class="titre">${esc(p.id===c.id?c.mots:p.mots)}</span>${coutCarte(c)}</div>${p.id!==c.id?origine(c):''}${blocReste(p,'p')}</div>`;
+  return `<div class="carte"><div class="haut">${pill(p.etat)}<span class="titre">${esc(p.id===c.id?c.mots:p.mots)}</span></div>${p.id!==c.id?origine(c):''}${blocReste(p,'p')}</div>`;
 }
 function carteNouvelle(n){
   const t=n.tache?`Tâche <b>${esc(n.tache)}</b> : ${esc({oui:"en file, part dès qu'une place se libère",proposee:'en file',en_cours:'un terminal y travaille',faite:'faite',bloquee:'bloquée',erreur:'en erreur',non:'refusée',inconnue:'créée'}[n.statut]||n.statut||'créée')}`:n.recu?'Reçue par la tour : elle écrit la consigne.':n.etat==='rate'?'<span class="alerte">Pas enregistré : réessaie.</span>':"Envoyée : la tour la lit à son prochain passage.";
   return `<div class="carte"><div class="haut"><span class="etat ${n.tache?'e-file':'e-fini'}">Nouvelle</span><span class="quand">${n.recu?heure(n.recu):''}</span></div><div class="action">${esc(n.texte)}</div><div class="ligne">${t}</div></div>`;
+}
+// ---- Réponses de la tour : une carte, ses paragraphes, « Lu ». Le clic la cache TOUT DE SUITE (luLocal) ; la tour le note
+// au passage (ordres/lu-<id>, `appliquer` : « LU <id> ») et la carte reste aux archives.
+const luLocal={};
+const luDeja=id=>!!envois['ordres/lu-'+id]||id in luLocal;
+const paras=t=>String(t||'').split(/\n+/).map(x=>x.trim()).filter(Boolean).map(x=>`<p>${esc(x)}</p>`).join('');
+const quandR=q=>typeof q==='number'?heure(q):esc(q||'');
+function carteReponse(r,lue){
+  const dem=String(r.sa_demande||'');
+  return `<div class="carte rep" id="${lue?'ra':'r'}-${esc(r.id)}"><div class="haut"><span class="titre">${esc(dem.length>110?dem.slice(0,109)+'…':dem)}</span><span class="quand">${quandR(r.quand)}</span></div><div class="corps">${paras(r.texte)}</div>${lue?'':`<div class="boutons"><button class="oui" data-lu="${esc(r.id)}" data-k="lu${esc(r.id)}">Lu</button></div>`}</div>`;
+}
+function rendreReponses(d){
+  for(const r of liste(d.reponses))if(r&&typeof r.id==='string'&&envois['ordres/lu-'+r.id]&&!(r.id in luLocal))luLocal[r.id]=r; // « Lu » déjà en base (page rechargée, autre appareil)
+  const rep=liste(d.reponses).filter(r=>r&&typeof r.id==='string'&&!luDeja(r.id));
+  peindre('reponses',rep.map(r=>carteReponse(r,false)).join(''));
+  $('secReponses').hidden=!rep.length;
+  $('sousReponses').textContent=rep.length?`${rep.length} à lire${Number(d.reponses_plus)?`, et ${Number(d.reponses_plus)} autres ensuite`:''}`:'';
+  const gardees=liste(d.reponses_lues).filter(r=>r&&typeof r.id==='string'), deja=new Set(gardees.map(r=>r.id));
+  const locales=Object.values(luLocal).filter(r=>!deja.has(r.id)), n=(Number(d.reponses_lues_n)||0)+locales.length;
+  $('secArchives').hidden=!n;$('nbArchives').textContent=n;
+  const vues=[...locales,...gardees];
+  if($('detArchives').open)peindre('archivesR',(n>vues.length?`<div class="ligne">Les ${vues.length} plus récentes sur ${n}.</div>`:'')+vues.map(r=>carteReponse(r,true)).join(''));
 }
 // L'heure du dernier passage où la tour a lu ses clics (pont.py appliquer) ; en orange au-delà de 20 min.
 function fraicheur(lu,now){
@@ -391,6 +435,7 @@ function rendre(){
   const qs=liste(d.questions), mt=liste(d.mes_taches), cs=cartesD();
   const fileT=taches.filter(t=>t.statut==='oui'||t.statut==='proposee').sort((a,b)=>(a.rang||99)-(b.rang||99));
   $('chiffres').innerHTML=`<span><b>${fileT.length}</b> en file</span>${sem!=null?`<span>compte : <b>${esc(sem)} %</b> de la semaine</span>`:''}<span class="${age>900?'alerte':''}">tour : ${age>900?'pas de nouvelles depuis '+duree(age):'à jour à '+heure(d.maj)}</span>${fraicheur(d.clics_lus,now)}`;
+  rendreReponses(d);
   // À toi
   const partsToi=cs.flatMap(c=>c.parties.filter(p=>p.etat==='toi').map(p=>[c,p]));
   const qsL=qs.filter(q=>!envois['reponses/'+q.id]), mtL=mt.filter(t=>!envois['faits/'+t.id]);
@@ -433,10 +478,10 @@ function rendre(){
   for(const k in nb)$('c-'+k).textContent=nb[k]||'';
   $('c-maintenant').classList.toggle('chaud',nToi>0);$('c-questions').classList.toggle('chaud',qsL.length>0);
 }
-function envoyer(chemin,corps,cle){
+function envoyer(chemin,corps,cle,echec){
   if(!db)return;
   envois[chemin]=cle;rendre();
-  db.doc(chemin).set(Object.assign(corps,{maj:new Date().toISOString()})).catch(()=>{delete envois[chemin];rendre();$('chiffres').insertAdjacentHTML('beforeend','<span class="alerte">Pas enregistré : réessaie.</span>')});
+  db.doc(chemin).set(Object.assign(corps,{maj:new Date().toISOString()})).catch(()=>{delete envois[chemin];if(echec)echec();rendre();$('chiffres').insertAdjacentHTML('beforeend','<span class="alerte">Pas enregistré : réessaie.</span>')});
 }
 // Onglets : un seul visible ; l'onglet choisi vit dans l'adresse (#maintenant, #demandes…).
 const ONGLETS=['maintenant','demandes','questions','taches','journal'];
@@ -483,7 +528,8 @@ document.addEventListener('click',e=>{
   if(b.dataset.fn){aFermer=null;rendre();const n=document.querySelector(`[data-k="fe${CSS.escape(b.dataset.fn)}"]`);if(n)n.focus({preventScroll:true});return}
   // e.detail>1 : le 2e clic d'un double-clic ne confirme pas.
   if(b.dataset.fo&&e.detail<2){const i=b.dataset.fo,a=aFermer;aFermer=null;if(a&&a.id===i)envoyer('ordres/fermer-'+i,{type:'fermer',demande:i,vu:a.v,quand:new Date().toISOString()},'fermer');return}
-  if(b.dataset.so&&e.detail<2){const i=b.dataset.so,a=aLancer;aLancer=null;if(a&&a.id===i)envoyer('ordres/suite-'+i,{type:'suite',demande:i,vu:a.v,quand:new Date().toISOString()},'suite');return}
+  if(b.dataset.so&&e.detail<2){const i=b.dataset.so,a=aLancer;aLancer=null;if(a&&a.id===i){suiteClic.add(i+'|'+a.v);envoyer('ordres/suite-'+i,{type:'suite',demande:i,vu:a.v,quand:new Date().toISOString()},'suite',()=>suiteClic.delete(i+'|'+a.v))}return}
+  if(b.dataset.lu){const i=b.dataset.lu,x=liste(etat&&etat.reponses).find(z=>z.id===i);if(!db||!x)return;luLocal[i]=x;envoyer('ordres/lu-'+i,{type:'lu',id:i,quand:new Date().toISOString()},'lu',()=>{delete luLocal[i]});return}
   if(b.dataset.q){envoyer('reponses/'+b.dataset.q,{id:b.dataset.q,reponse:b.dataset.r},b.dataset.r);return}
   if(b.dataset.ql){const t=b.closest('.carte').querySelector('textarea'),v=(t&&t.value||'').trim();if(v)envoyer('reponses/'+b.dataset.ql,{id:b.dataset.ql,reponse:v,libre:true},v);return}
   if(b.dataset.f){envoyer('faits/'+b.dataset.f,{id:b.dataset.f,fait:true},'fait');return}
@@ -499,7 +545,7 @@ document.addEventListener('click',e=>{
 });
 // La case garde son texte hors de la page ; dès qu'il tape, elle reste ouverte même si le statut change.
 document.addEventListener('input',e=>{const id=e.target.dataset&&e.target.dataset.td;if(id){brouillonD[id]=e.target.value;const z=e.target.id.slice(4,5);ouverteD[z+id]=true}});
-document.addEventListener('toggle',e=>{if(e.target.id==='detFiniesD'&&e.target.open)rendre()},true);
+document.addEventListener('toggle',e=>{if((e.target.id==='detFiniesD'||e.target.id==='detArchives')&&e.target.open)rendre()},true);
 if(window.claude&&typeof window.claude.use==='function'){
   window.claude.use('db').then(d=>{
     if(!d){$('chiffres').textContent='Connecte-toi à claude.ai pour voir la tour.';return}
