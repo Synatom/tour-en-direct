@@ -28,6 +28,7 @@ h1{font:700 clamp(22px,2.4vw,30px)/1.05 "Inter Tight",sans-serif;margin:0}
 .barre{height:10px;border-radius:99px;background:var(--bouton);overflow:hidden;max-width:520px}
 .barre i{display:block;height:100%;background:var(--bleu);transition:width .4s}
 .alerte{color:var(--rouge);font-weight:600}
+.tard{color:light-dark(#8f5300,#f2a922);font-weight:600}
 main{padding:8px max(3vw,16px) 40px}
 .panneau[hidden]{display:none}
 .panneau:focus-visible{outline:3px solid var(--bleu);outline-offset:4px;border-radius:6px}
@@ -201,7 +202,7 @@ const NOMS={travaille:'Travaille',pause:'En pause',pret:'Prêt, reste une marche
 const duree=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')}`:m?`${m} min`:`${s} s`};
 const heure=t=>t?new Date(t*1000).toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'}):'';
 const liste=x=>Array.isArray(x)?x:[];
-let db=null, etat=null, envois={}, aRetirer=null, aLancer=null, filtreD='ouvertes';
+let db=null, etat=null, envois={}, aRetirer=null, aLancer=null, aFermer=null, filtreD='ouvertes';
 // Le texte tapé, les cases ouvertes et les envois vivent ici, pas dans la page qui se redessine.
 const brouillonD={}, ouverteD={}, envoiD={};
 let enBaseD=new Set();
@@ -245,6 +246,18 @@ function blocReste(p,zone){
     :`<button class="oui" data-su="${id}" data-k="su${z}${id}">Lance la suite</button>`;
   return `<div class="reste"><p><b>Il reste :</b> ${esc(p.reste)}</p><div class="boutons"><span class="porteur">Qui : ${esc(PORTEURS[p.qui]||p.qui)}</span>${btn}</div></div>`;
 }
+// ---- « C'est fini » sur une carte sans personne : la tour écrit le ✅ au registre, la carte attend d'ici là.
+const fermee=p=>p.ferme===true||(p.etat==='personne'&&!!envois['ordres/fermer-'+p.id]);
+const pastilleFermee='<span class="etat e-repondu">Fermée par toi</span>';
+const pillP=p=>fermee(p)?pastilleFermee:pill(p.etat);
+function btnFini(p){
+  if(p.etat!=='personne'||fermee(p))return '';
+  const id=esc(p.id);
+  return aFermer&&aFermer.id===p.id&&aFermer.v===(p.v||'')
+    ?`<div class="boutons"><span class="confirme">Fermer cette demande ?</span><button class="oui" data-fo="${id}" data-k="fo${id}">Oui, c'est fini</button><button class="non" data-fn="${id}" data-k="fn${id}">Pas encore</button></div>`
+    :`<div class="boutons"><button data-fe="${id}" data-k="fe${id}">C'est fini</button></div>`;
+}
+const coutCarte=c=>Number(c.cout)>0?`<span class="quand">Coût : ${Number(c.cout).toFixed(2)} $</span>`:'';
 // ---- Répondre à une partie (messages/, comme « Écrire à la tour », avec l'id et l'empreinte vue)
 function boiteReponse(p,zone,ouvreSiRien){
   const id=esc(p.id), etatE=envoiD[p.id], parti=etatE==='envoye'||enBaseD.has(p.id);
@@ -274,10 +287,10 @@ function phrase(p){
 }
 function carteDemande(c){
   const t=cibleDe(c), autres=c.parties.length>1;
-  const ph=phrase(t);
-  const parts=autres?`<details><summary>Ses ${c.parties.length} parties</summary><ul class="parties">${c.parties.map(p=>`<li>${pill(p.etat)}<span>${esc(p.mots)}</span><span class="st">${esc(sansPastille(p.statut))}</span></li>`).join('')}</ul></details>`:'';
-  return `<div class="carte" id="d-${esc(c.id)}"><div class="haut">${pill(c.etat)}<span class="quand">${esc(c.quand)}</span></div>
-  <blockquote>${esc(c.mots)}</blockquote>${autres&&t.id!==c.id?`<div class="ligne">Partie : ${esc(t.mots)}</div>`:''}${ph?`<div class="action">${ph}</div>`:''}${blocReste(t,'d')}
+  const ph=fermee(t)?"Fermée par toi, la tour l'écrit.":phrase(t);
+  const parts=autres?`<details><summary>Ses ${c.parties.length} parties</summary><ul class="parties">${c.parties.map(p=>`<li>${pillP(p)}<span>${esc(p.mots)}</span><span class="st">${esc(sansPastille(p.statut))}</span></li>`).join('')}</ul></details>`:'';
+  return `<div class="carte" id="d-${esc(c.id)}"><div class="haut">${fermee(t)?pastilleFermee:pill(c.etat)}<span class="quand">${esc(c.quand)}</span>${coutCarte(c)}</div>
+  <blockquote>${esc(c.mots)}</blockquote>${autres&&t.id!==c.id?`<div class="ligne">Partie : ${esc(t.mots)}</div>`:''}${ph?`<div class="action" role="status">${ph}</div>`:''}${blocReste(t,'d')}${btnFini(t)}
   ${c.ou&&c.ou!=='—'?`<div class="ou">Où : ${esc(c.ou)}</div>`:''}${parts}${c.etat==='fini'?'':boiteReponse(t,'d',c.etat==='toi'&&!t.reste)}</div>`;
 }
 function rendreDemandes(){
@@ -349,15 +362,21 @@ function carteMaTache(t,zone){
 const origine=c=>`<div class="ligne clamp">Demande : <button class="lien" data-va="${esc(c.id)}" data-k="vo${esc(c.id)}">${esc(entreGuillemets(c.mots))}</button></div>`;
 function carteAtoi(c,p){
   const part=p.id!==c.id;
-  return `<div class="carte"><div class="haut">${pill('toi')}<span class="quand">${esc(c.quand)}</span></div>${part?`<div class="titre" style="margin-top:6px">${esc(p.mots)}</div>${origine(c)}`:`<blockquote>${esc(c.mots)}</blockquote>`}
+  return `<div class="carte"><div class="haut">${pill('toi')}<span class="quand">${esc(c.quand)}</span>${coutCarte(c)}</div>${part?`<div class="titre" style="margin-top:6px">${esc(p.mots)}</div>${origine(c)}`:`<blockquote>${esc(c.mots)}</blockquote>`}
   ${p.reste?blocReste(p,'m'):`<div class="action">${phrase(p)}</div>`}${boiteReponse(p,'m',!p.reste)}</div>`;
 }
 function cartePret(c,p){
-  return `<div class="carte"><div class="haut">${pill(p.etat)}<span class="titre">${esc(p.id===c.id?c.mots:p.mots)}</span></div>${p.id!==c.id?origine(c):''}${blocReste(p,'p')}</div>`;
+  return `<div class="carte"><div class="haut">${pill(p.etat)}<span class="titre">${esc(p.id===c.id?c.mots:p.mots)}</span>${coutCarte(c)}</div>${p.id!==c.id?origine(c):''}${blocReste(p,'p')}</div>`;
 }
 function carteNouvelle(n){
   const t=n.tache?`Tâche <b>${esc(n.tache)}</b> : ${esc({oui:"en file, part dès qu'une place se libère",proposee:'en file',en_cours:'un terminal y travaille',faite:'faite',bloquee:'bloquée',erreur:'en erreur',non:'refusée',inconnue:'créée'}[n.statut]||n.statut||'créée')}`:n.recu?'Reçue par la tour : elle écrit la consigne.':n.etat==='rate'?'<span class="alerte">Pas enregistré : réessaie.</span>':"Envoyée : la tour la lit à son prochain passage.";
   return `<div class="carte"><div class="haut"><span class="etat ${n.tache?'e-file':'e-fini'}">Nouvelle</span><span class="quand">${n.recu?heure(n.recu):''}</span></div><div class="action">${esc(n.texte)}</div><div class="ligne">${t}</div></div>`;
+}
+// L'heure du dernier passage où la tour a lu ses clics (pont.py appliquer) ; en orange au-delà de 20 min.
+function fraicheur(lu,now){
+  if(!Number(lu))return '';
+  const s=Math.max(0,now-lu);
+  return `<span id="clicsLus" class="${s>1200?'tard':''}">la tour a lu tes clics ${s<60?"à l'instant":'il y a '+duree(s)}</span>`;
 }
 function rendre(){
   if(!etat)return;
@@ -371,7 +390,7 @@ function rendre(){
   const age=now-(Number(d.maj)||0), sem=d.jauge&&d.jauge.semaine;
   const qs=liste(d.questions), mt=liste(d.mes_taches), cs=cartesD();
   const fileT=taches.filter(t=>t.statut==='oui'||t.statut==='proposee').sort((a,b)=>(a.rang||99)-(b.rang||99));
-  $('chiffres').innerHTML=`<span><b>${fileT.length}</b> en file</span>${sem!=null?`<span>compte : <b>${esc(sem)} %</b> de la semaine</span>`:''}<span class="${age>900?'alerte':''}">tour : ${age>900?'pas de nouvelles depuis '+duree(age):'à jour à '+heure(d.maj)}</span>`;
+  $('chiffres').innerHTML=`<span><b>${fileT.length}</b> en file</span>${sem!=null?`<span>compte : <b>${esc(sem)} %</b> de la semaine</span>`:''}<span class="${age>900?'alerte':''}">tour : ${age>900?'pas de nouvelles depuis '+duree(age):'à jour à '+heure(d.maj)}</span>${fraicheur(d.clics_lus,now)}`;
   // À toi
   const partsToi=cs.flatMap(c=>c.parties.filter(p=>p.etat==='toi').map(p=>[c,p]));
   const qsL=qs.filter(q=>!envois['reponses/'+q.id]), mtL=mt.filter(t=>!envois['faits/'+t.id]);
@@ -460,7 +479,10 @@ document.addEventListener('click',e=>{
   if(b.dataset.de){envoyerDemande(b.dataset.de);return}
   if(b.dataset.su){const p=cartesD().flatMap(c=>c.parties).find(z=>z.id===b.dataset.su);aLancer=p?{id:p.id,v:p.v||''}:null;const k=b.dataset.k.replace(/^su/,'sn');rendre();const n=document.querySelector(`[data-k="${CSS.escape(k)}"]`);if(n)n.focus({preventScroll:true});return}
   if(b.dataset.sn){aLancer=null;const k=b.dataset.k.replace(/^sn/,'su');rendre();const n=document.querySelector(`[data-k="${CSS.escape(k)}"]`);if(n)n.focus({preventScroll:true});return}
+  if(b.dataset.fe){const p=cartesD().flatMap(c=>c.parties).find(z=>z.id===b.dataset.fe);aFermer=p?{id:p.id,v:p.v||''}:null;rendre();const n=document.querySelector(`[data-k="fn${CSS.escape(b.dataset.fe)}"]`);if(n)n.focus({preventScroll:true});return}
+  if(b.dataset.fn){aFermer=null;rendre();const n=document.querySelector(`[data-k="fe${CSS.escape(b.dataset.fn)}"]`);if(n)n.focus({preventScroll:true});return}
   // e.detail>1 : le 2e clic d'un double-clic ne confirme pas.
+  if(b.dataset.fo&&e.detail<2){const i=b.dataset.fo,a=aFermer;aFermer=null;if(a&&a.id===i)envoyer('ordres/fermer-'+i,{type:'fermer',demande:i,vu:a.v,quand:new Date().toISOString()},'fermer');return}
   if(b.dataset.so&&e.detail<2){const i=b.dataset.so,a=aLancer;aLancer=null;if(a&&a.id===i)envoyer('ordres/suite-'+i,{type:'suite',demande:i,vu:a.v,quand:new Date().toISOString()},'suite');return}
   if(b.dataset.q){envoyer('reponses/'+b.dataset.q,{id:b.dataset.q,reponse:b.dataset.r},b.dataset.r);return}
   if(b.dataset.ql){const t=b.closest('.carte').querySelector('textarea'),v=(t&&t.value||'').trim();if(v)envoyer('reponses/'+b.dataset.ql,{id:b.dataset.ql,reponse:v,libre:true},v);return}
