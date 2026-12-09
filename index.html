@@ -352,7 +352,7 @@ function carteOuvrier(o){
 function carteTache(t,auto){
   const e=envois['choix/'+t.id], oui=t.statut==='oui', id=esc(t.id);
   const btn=e?`<span class="envoye">${e==='oui'?'Oui envoyé':e==='non'?'Non envoyé':'Annulation envoyée'} : la tour l'applique au prochain passage.</span>`:oui?`<button class="non" data-t="${id}" data-c="annuler" data-k="an${id}">Annuler</button>`:t.statut==='proposee'?`<button class="oui" data-t="${id}" data-c="oui" data-k="ou${id}">Oui, commence</button><button class="non" data-t="${id}" data-c="non" data-k="no${id}">Non</button>`:'';
-  const ou=oui?"approuvée : part dès qu'une place se libère":t.statut==='proposee'?(auto?'proposée par la tour : part seule à son tour, sauf si tu dis non':'proposée : attend ton oui'):t.statut==='erreur'?'le lancement a échoué : la tour doit la relancer':'';
+  const ou=oui?"approuvée : part dès qu'une place se libère":t.statut==='proposee'?(auto&&!t.attend_oui?'proposée par la tour : part seule à son tour, sauf si tu dis non':'attend ton oui : ne part pas sans toi'):t.statut==='erreur'?'le lancement a échoué : la tour doit la relancer':'';
   return `<div class="carte"><div class="haut">${t.rang?`<span class="porteur">${t.rang}<sup>${t.rang===1?'re':'e'}</sup></span>`:''}<span class="titre">${esc(t.titre)}</span></div>
   ${ligneQui(t)}<div class="ligne">${esc(t.projet||'')}${ou?' · '+ou:''}</div>${lienDemande(t.pour)}<div class="boutons">${btn}</div></div>`;
 }
