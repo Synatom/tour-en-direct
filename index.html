@@ -4,35 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tour en direct</title>
-<meta name="claude:search" content="Tableau de bord d'une équipe de travail en direct : questions à trancher, tâches à faire soi-même, travaux en cours et terminés. On répond par des boutons, on coche ou retire ses tâches et on écrit à l'équipe. Cartes simples sur fond clair, vue en grand des images de résultats.">
+<meta name="claude:search" content="Tableau de bord d'une équipe de travail en direct : ce qui attend ton geste, les terminaux au travail, la file des tâches, les demandes et leur statut réel. On lance une tâche, on répond, on coche ses tâches. Cartes simples sur fond clair.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE : salle de contrôle, sobre, lisible d'un coup d'œil.
-   IDEA : le tableau d'un régisseur : combien d'ouvriers tournent, ce qui attend ton mot, ce qui est fini.
-   PICTURE : le compteur géant en haut à gauche, puis les cartes des ouvriers en couleur pleine.
-   COLOUR and TYPE : acier, noir, blanc ; bleu = travaille, ambre = pause, rouge = bloqué. Inter Tight + Inter.
-   LAYOUT : compteur et chiffres en tête, deux colonnes (en cours | à suivre), puis terminées, fenêtres, journal. */
-:root{color-scheme:light dark;--bg:light-dark(#e4e8eb,#15181b);--panel:light-dark(#fff,#1e2226);--ink:light-dark(#111417,#eef1f3);--mute:light-dark(#5b646c,#9aa4ad);--bleu:#1f5fd6;--ambre:#d98a00;--rouge:#e8251a;--gris:light-dark(#8a939b,#6c757d);--bouton:light-dark(#d5dbe0,#2c3238)}
+   IDEA : « Maintenant » d'abord : ce qui attend ton geste, qui travaille, ce qui part ensuite, ce qui est prêt.
+   PICTURE : le compteur géant en haut à gauche, puis quatre colonnes courtes.
+   COLOUR and TYPE : acier, noir, blanc ; bleu = travaille, ambre = en file ou pause, rouge = à toi, vert = prêt. Inter Tight + Inter.
+   LAYOUT : compteur, onglets, puis Maintenant en colonnes (une seule sous 860 px). */
+:root{color-scheme:light dark;--bg:light-dark(#e4e8eb,#15181b);--panel:light-dark(#fff,#1e2226);--ink:light-dark(#111417,#eef1f3);--mute:light-dark(#5b646c,#9aa4ad);--bleu:#1f5fd6;--ambre:#d98a00;--rouge:#e8251a;--vert:#1d7a46;--violet:#5a4fcf;--gris:light-dark(#8a939b,#6c757d);--bouton:light-dark(#d5dbe0,#2c3238);--lien:light-dark(#1f5fd6,#7fa8f5)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-.tete{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 28px;align-items:end;padding:22px max(4vw,16px) 6px}
+.tete{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 28px;align-items:end;padding:18px max(3vw,16px) 4px}
 .compteur{display:flex;align-items:baseline;gap:10px}
-.nombre{font:800 clamp(64px,9vw,112px)/.9 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
-.sur{font:600 clamp(18px,2vw,24px)/1.1 "Inter Tight",sans-serif;color:var(--mute)}
+.nombre{font:800 clamp(56px,7vw,96px)/.9 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.sur{font:600 clamp(17px,1.8vw,22px)/1.1 "Inter Tight",sans-serif;color:var(--mute)}
 .droite{display:flex;flex-direction:column;gap:6px;padding-bottom:6px}
-h1{font:700 clamp(24px,2.6vw,34px)/1.05 "Inter Tight",sans-serif;margin:0}
-.chiffres{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:15px;color:var(--mute)}
+h1{font:700 clamp(22px,2.4vw,30px)/1.05 "Inter Tight",sans-serif;margin:0}
+.chiffres{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:15px;color:var(--mute)}
 .chiffres b{color:var(--ink);font-weight:600}
 .barre{height:10px;border-radius:99px;background:var(--bouton);overflow:hidden;max-width:520px}
 .barre i{display:block;height:100%;background:var(--bleu);transition:width .4s}
 .alerte{color:var(--rouge);font-weight:600}
-main{padding:12px max(4vw,16px) 40px}
-.panneau{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px}.panneau[hidden]{display:none}
+main{padding:8px max(3vw,16px) 40px}
+.panneau[hidden]{display:none}
 .panneau:focus-visible{outline:3px solid var(--bleu);outline-offset:4px;border-radius:6px}
-/* Barre d'onglets : collée en haut au défilement, un seul onglet visible. Aucun filet : le fond la sépare. */
-.onglets{position:sticky;top:0;z-index:20;background:var(--bg);padding:10px max(4vw,16px) 8px}
+.onglets{position:sticky;top:0;z-index:20;background:var(--bg);padding:8px max(3vw,16px) 6px}
 .rang{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
 .rang::-webkit-scrollbar{display:none}
 button[role=tab]{flex:none;display:inline-flex;align-items:center;gap:8px;background:transparent;color:var(--mute);padding:0 16px}
@@ -44,48 +43,72 @@ button[role=tab][aria-selected=true]{background:var(--ink);color:var(--bg)}
 .compte.chaud{background:var(--rouge);color:#fff}
 [aria-selected=true] .compte:not(.chaud){background:var(--bg);color:var(--ink)}
 .court{display:none}
-section h2{font:600 20px "Inter Tight",sans-serif;margin:8px 0 12px}
-.plein{grid-column:1/-1}
-.cartes{display:grid;gap:12px}
-.finies{grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr))}
-.carte{background:var(--panel);border-radius:6px;padding:16px 18px;box-shadow:0 1px 2px rgb(0 0 0/.08)}
-.haut{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.titre{font:600 18px/1.25 "Inter Tight",sans-serif}
+h2{font:600 19px/1.2 "Inter Tight",sans-serif;margin:6px 0 10px;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+h2 small{font:500 14px Inter,sans-serif;color:var(--mute)}
+section+section{margin-top:18px}
+/* Maintenant : quatre colonnes courtes à l'écran large, une seule au téléphone. */
+.colonnes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px;align-items:start}
+.colonnes>section{margin:0}
+.cartes{display:grid;gap:10px}
+.grille{grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));align-items:start}
+.carte{background:var(--panel);border-radius:6px;padding:12px 14px;box-shadow:0 1px 2px rgb(0 0 0/.08)}
+.haut{display:flex;gap:8px 10px;align-items:center;flex-wrap:wrap}
+.titre{font:600 16.5px/1.3 "Inter Tight",sans-serif;overflow-wrap:anywhere}
 .etat{font:600 13px Inter,sans-serif;color:#fff;padding:3px 10px;border-radius:99px;white-space:nowrap}
-.travaille{background:var(--bleu)}.pause{background:var(--ambre)}.bloque,.erreur{background:var(--rouge)}.termine,.arrete{background:var(--gris)}
+.travaille{background:var(--bleu)}.pause{background:var(--ambre);color:#111}.bloque,.erreur{background:var(--rouge)}.termine,.arrete{background:var(--gris)}
+#finies .etat.pret{background:color-mix(in srgb,var(--vert) 22%,var(--panel));color:var(--ink)}
+/* Statuts d'une demande (calculés par la tour) */
+.e-toi{background:var(--rouge)}.e-travail{background:var(--bleu)}.e-file{background:var(--ambre);color:#111}.e-repondu{background:var(--violet)}
+.e-pret{background:var(--vert)}.e-personne{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--rouge)}.e-fini,.e-suivi,.e-vieux{background:var(--gris)}
 .point{display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-right:6px;vertical-align:1px;animation:pouls 1.2s ease-in-out infinite}
 @keyframes pouls{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.point{animation:none}.barre i{transition:none}}
-.ligne{font-size:14px;color:var(--mute);margin-top:6px;overflow-wrap:anywhere}
-.action{font-size:14px;margin-top:8px;overflow-wrap:anywhere}
-.texte{font-size:14px;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:9.5em;overflow:auto}
+.ligne{font-size:14px;color:var(--mute);margin-top:4px;overflow-wrap:anywhere}
+.action{font-size:14.5px;margin-top:6px;overflow-wrap:anywhere}
+.texte{font-size:14px;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:7.5em;overflow:auto}
 .rouge{color:var(--rouge)}
-.boutons{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
-button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:6px;border:0;cursor:pointer;background:var(--bouton);color:var(--ink)}
+.boutons{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+button{font:600 15px Inter,sans-serif;min-height:40px;padding:0 16px;border-radius:6px;border:0;cursor:pointer;background:var(--bouton);color:var(--ink)}
 button:hover{filter:brightness(.93)}button:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
 button.oui{background:var(--ink);color:var(--bg)}
 button.non{background:transparent;box-shadow:inset 0 0 0 2px var(--bouton)}
 button:disabled{opacity:.5;cursor:default}
 button.retirer{background:transparent;color:var(--mute);font-weight:500;padding:0 12px}
+button.lien{background:transparent;color:var(--lien);padding:0 4px;text-decoration:underline;text-underline-offset:3px;font-weight:500}
 .confirme{flex-basis:100%;font:600 14px Inter,sans-serif}
 .envoye{font-size:14px;color:var(--mute)}
 textarea{font:16px/1.45 Inter,sans-serif;width:100%;min-height:64px;padding:10px 12px;border-radius:6px;border:0;background:var(--bg);color:var(--ink);resize:vertical}
 textarea:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
-.ecrire{margin-top:12px;display:grid;gap:8px}.ecrire label{font-size:14px;color:var(--mute)}.ecrire .boutons{margin-top:0}
-.ou{font-size:14px;margin-top:6px;color:var(--mute);overflow-wrap:anywhere}
-.mestaches{grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr))}
-.vide{color:var(--mute);font-size:15px;padding:6px 0}
-.demandes{grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));align-items:start}
-.filtre{display:flex;gap:8px;margin:0 0 12px}
+.ecrire{margin-top:10px;display:grid;gap:8px}.ecrire label{font-size:14px;color:var(--mute)}.ecrire .boutons{margin-top:0}
+.ou{font-size:14px;margin-top:4px;color:var(--mute);overflow-wrap:anywhere}
+.vide{color:var(--mute);font-size:15px;padding:4px 0}
+.filtre{display:flex;gap:8px;margin:0 0 10px;flex-wrap:wrap}
 .filtre button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.legende{font-size:14px;color:var(--mute);margin:0 0 12px;max-width:110ch}
+.legende b{color:var(--ink);font-weight:600}
 .quand{font-size:13px;color:var(--mute)}
-.fait{background:#1d7a46}.pret{background:var(--bleu)}.encours{background:var(--ambre)}.toi{background:var(--rouge)}.neutre{background:var(--gris)}
-/* Ouvrier prêt : vert doux. #finies pour ne pas repeindre la pastille « Prêt » des demandes. */
-#finies .etat.pret{background:color-mix(in srgb,#1d7a46 22%,var(--panel));color:var(--ink)}
-blockquote{margin:10px 0 0;padding:0 0 0 12px;border-left:3px solid var(--bouton);font:500 16px/1.45 Inter,sans-serif;overflow-wrap:anywhere}
-button.lien{background:transparent;color:var(--bleu);padding:0;text-decoration:underline;text-underline-offset:3px}
-:root[data-theme=dark] button.lien{color:#7fa8f5}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]) button.lien{color:#7fa8f5}}
+blockquote{margin:8px 0 0;padding:0 0 0 12px;border-left:3px solid var(--bouton);font:500 15.5px/1.45 Inter,sans-serif;overflow-wrap:anywhere}
+.reste{margin-top:8px;padding:9px 12px;border-radius:6px;background:var(--bg)}
+.reste p{margin:0;font-size:15px;overflow-wrap:anywhere}
+.reste .boutons{margin-top:8px}
+.porteur{font:600 13px Inter,sans-serif;padding:3px 10px;border-radius:99px;background:var(--bouton);white-space:nowrap}
+.pour{font-size:14px;margin-top:4px;overflow-wrap:anywhere}
+.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+details>summary{cursor:pointer;font:600 15px Inter,sans-serif;color:var(--mute);min-height:40px;display:flex;align-items:center;gap:8px;list-style:none}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"›";display:inline-block;transition:transform .15s;font-size:18px}
+details[open]>summary::before{transform:rotate(90deg)}
+@media (prefers-reduced-motion:reduce){details>summary::before{transition:none}}
+.parties{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:6px}
+.parties li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;align-items:baseline;font-size:14px}
+.parties .etat{font-size:12px;padding:2px 8px}
+.parties .st{grid-column:2;color:var(--mute);overflow-wrap:anywhere}
+.nouvelle{display:grid;gap:8px}
+table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:6px;font-size:14px}
+td,th{padding:9px 12px;text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px}
+tr+tr td{box-shadow:inset 0 1px 0 light-dark(#edf0f2,#262b30)}
+.journal{font:13px/1.6 ui-monospace,Menlo,monospace;color:var(--mute);white-space:pre-wrap;background:var(--panel);border-radius:6px;padding:12px 14px;overflow-x:auto}
 .attentes{list-style:none;margin:0;padding:0;background:var(--panel);border-radius:6px;box-shadow:0 1px 2px rgb(0 0 0/.08)}
 .attentes li{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:0 14px;align-items:baseline;padding:10px 18px}
 .attentes li+li{box-shadow:inset 0 1px 0 light-dark(#edf0f2,#262b30)}
@@ -94,19 +117,8 @@ button.lien{background:transparent;color:var(--bleu);padding:0;text-decoration:u
 .attentes .quoi{overflow-wrap:anywhere}
 .attentes .quoi span{color:var(--mute);font-size:14px}
 .attentes .quoi span::before{content:"· "}
-@media(max-width:600px){.attentes .quoi span{display:block}.attentes .quoi span::before{content:none}}
-.qui{font:600 14px Inter,sans-serif;margin-top:6px}
-.suite{margin-top:10px;padding:10px 12px;border-radius:6px;background:var(--bg)}
-.suite p{margin:0 0 6px;font-size:15px;overflow-wrap:anywhere}
-.suite .boutons{margin-top:0}
-.porteur{font:600 13px Inter,sans-serif;padding:3px 10px;border-radius:99px;background:var(--bouton);white-space:nowrap}
-#secPrets{margin-top:20px}
-table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:6px;font-size:14px}
-td,th{padding:9px 12px;text-align:left;vertical-align:top}
-th{font-weight:600;color:var(--mute);font-size:13px}
-tr+tr td{box-shadow:inset 0 1px 0 light-dark(#edf0f2,#262b30)}
-.journal{font:13px/1.6 ui-monospace,Menlo,monospace;color:var(--mute);white-space:pre-wrap;background:var(--panel);border-radius:6px;padding:12px 14px;overflow-x:auto}
-.visuels{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:12px;margin-top:14px}
+.qui{font:600 14px Inter,sans-serif;margin-top:4px}
+.visuels{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:12px;margin-top:12px}
 .visuels figure{margin:0}
 button.vis{display:block;width:100%;padding:0;min-height:0;border-radius:6px;overflow:hidden;background:var(--bg);cursor:zoom-in}
 button.vis img{display:block;width:100%;height:auto}
@@ -117,51 +129,67 @@ button.vis img{display:block;width:100%;height:auto}
 #loupe .leg{color:#eef1f3;text-align:center;margin:12px auto 0;max-width:900px;font-size:15px}
 #loupe .nav{position:fixed;top:12px;right:16px;display:flex;gap:8px}
 #loupe .nav button{background:#2c3238;color:#eef1f3}
-@media(max-width:860px){.panneau{grid-template-columns:minmax(0,1fr)}}
-/* Téléphone : cinq onglets sur une ligne, mot court sous sa pastille ; si une police plus large ne tient pas, la barre seule défile. */
-@media(max-width:600px){.onglets{padding:6px 8px}.rang{display:grid;grid-template-columns:repeat(5,minmax(max-content,1fr));gap:2px}button[role=tab]{flex-direction:column;justify-content:center;gap:3px;padding:4px 3px;min-height:52px;font-size:12.5px;line-height:1.1}.compte{font-size:11.5px;padding:3px 7px}.compte:empty{display:block;visibility:hidden}.compte:empty::before{content:"0"}.court{display:inline}.long{display:none}}
-@media(max-width:600px){.tete{grid-template-columns:minmax(0,1fr)}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;padding:3px 12px;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
+.repere{animation:repere 1.6s ease-out 1}
+@keyframes repere{from{box-shadow:0 0 0 4px var(--bleu)}to{box-shadow:0 1px 2px rgb(0 0 0/.08)}}
+@media (prefers-reduced-motion:reduce){.repere{animation:none;outline:3px solid var(--bleu)}}
+/* Téléphone : une colonne, cibles de 44 px, cinq onglets sur une ligne (mot court sous sa pastille). */
+@media(max-width:600px){.onglets{padding:6px 8px}.rang{display:grid;grid-template-columns:repeat(5,minmax(max-content,1fr));gap:2px}button[role=tab]{flex-direction:column;justify-content:center;gap:3px;padding:4px 3px;min-height:52px;font-size:12.5px;line-height:1.1}.compte{font-size:11.5px;padding:3px 7px}.compte:empty{display:block;visibility:hidden}.compte:empty::before{content:"0"}.court{display:inline}.long{display:none}
+  button,details>summary{min-height:44px}button.lien{min-height:44px}.tete{grid-template-columns:minmax(0,1fr);padding-top:12px}.attentes .quoi span{display:block}.attentes .quoi span::before{content:none}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;padding:3px 12px;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute)}.stack td:empty{display:none}}
 </style>
 </head>
 <body>
 <div class="tete">
-  <div class="compteur"><span class="nombre" id="nombre">–</span><span class="sur" id="sur">en cours</span></div>
+  <div class="compteur"><span class="nombre" id="nombre">–</span><span class="sur" id="sur">au travail</span></div>
   <div class="droite">
     <h1>Tour en direct</h1>
     <div class="barre" aria-hidden="true"><i id="barre" style="width:0"></i></div>
-    <div class="chiffres" id="chiffres">Ouvre cette page dans claude.ai : la tour y écrit l'état de ses ouvriers.</div>
+    <div class="chiffres" id="chiffres">Ouvre cette page dans claude.ai : la tour y écrit l'état de ses terminaux.</div>
   </div>
 </div>
 <div class="onglets" id="onglets">
   <div class="rang" role="tablist" aria-label="Sections de la tour" id="rangOnglets">
-    <button role="tab" id="o-questions" data-onglet="questions" aria-controls="p-questions" aria-selected="true" tabindex="0"><span>Questions</span><span class="compte" id="c-questions"></span></button>
+    <button role="tab" id="o-maintenant" data-onglet="maintenant" aria-controls="p-maintenant" aria-selected="true" tabindex="0"><span>Maintenant</span><span class="compte" id="c-maintenant"></span></button>
     <button role="tab" id="o-demandes" data-onglet="demandes" aria-controls="p-demandes" aria-selected="false" tabindex="-1"><span class="long">Mes demandes</span><span class="court">Demandes</span><span class="compte" id="c-demandes"></span></button>
+    <button role="tab" id="o-questions" data-onglet="questions" aria-controls="p-questions" aria-selected="false" tabindex="-1"><span>Questions</span><span class="compte" id="c-questions"></span></button>
     <button role="tab" id="o-taches" data-onglet="taches" aria-controls="p-taches" aria-selected="false" tabindex="-1"><span class="long">Mes tâches</span><span class="court">Tâches</span><span class="compte" id="c-taches"></span></button>
-    <button role="tab" id="o-terminaux" data-onglet="terminaux" aria-controls="p-terminaux" aria-selected="false" tabindex="-1"><span>Terminaux</span><span class="compte" id="c-terminaux"></span></button>
     <button role="tab" id="o-journal" data-onglet="journal" aria-controls="p-journal" aria-selected="false" tabindex="-1"><span>Journal</span><span class="compte" id="c-journal"></span></button>
   </div>
 </div>
 <main>
-  <div class="panneau" role="tabpanel" id="p-questions" aria-labelledby="o-questions" tabindex="0">
-    <section class="plein" id="secAttentes" hidden><h2>Qui attend</h2><ol class="attentes" id="attentes"></ol></section>
-    <section class="plein" id="secResultats" hidden><h2>Résultats à regarder, puis approuver</h2><div class="cartes" id="resultats"></div></section>
-    <section class="plein"><h2>Questions pour toi</h2><div class="cartes" id="listeQuestions"><div class="vide">Lecture…</div></div></section>
+  <div class="panneau" role="tabpanel" id="p-maintenant" aria-labelledby="o-maintenant" tabindex="0">
+    <div class="colonnes">
+      <section id="secAtoi"><h2>À toi <small id="sousAtoi"></small></h2><div class="cartes" id="atoi"><div class="vide">Lecture…</div></div></section>
+      <section id="secTerminaux"><h2>Les terminaux <small id="sousTerminaux"></small></h2><div class="cartes" id="encours"><div class="vide">Lecture…</div></div>
+        <details id="detFinies"><summary>Terminés aujourd'hui <span class="compte" id="nbFinies"></span></summary><div class="cartes" id="finies"></div></details></section>
+      <section id="secFile"><h2>En file <small id="sousFile"></small></h2>
+        <div class="carte nouvelle"><label for="nouv" class="ligne" style="margin:0">Nouvelle tâche : écris ce que tu veux, la tour écrit la consigne et la met en file.</label><textarea id="nouv" rows="2"></textarea><div class="boutons" style="margin-top:0"><button class="oui" id="nouvEnvoyer">Envoyer à la tour</button><span class="envoye" id="nouvEtat" role="status"></span></div></div>
+        <div class="cartes" id="nouvelles" style="margin-top:10px"></div>
+        <div class="cartes" id="asuivre" style="margin-top:10px"></div></section>
+      <section id="secPrets"><h2>Prêts <small>il reste une marche</small></h2><div class="cartes" id="prets"></div></section>
+    </div>
   </div>
   <div class="panneau" role="tabpanel" id="p-demandes" aria-labelledby="o-demandes" tabindex="0" hidden>
-    <section class="plein"><h2>Écrire à la tour</h2><div class="carte"><div class="ecrire" style="margin-top:0"><label for="msg">Une demande, une précision, une correction : la tour la lit à son prochain passage (10 minutes au plus) et l'applique.</label><textarea id="msg" rows="3"></textarea><div class="boutons"><button class="oui" id="msgEnvoyer">Envoyer à la tour</button><span class="envoye" id="msgEtat"></span></div></div></div></section>
-    <section class="plein"><h2>Tes demandes</h2><div class="filtre" role="group" aria-label="Montrer"><button data-fd="tout" aria-pressed="false">Tout</button><button data-fd="pasfini" aria-pressed="true">Pas fini</button></div><div class="cartes demandes" id="listeDemandes"><div class="vide">Lecture…</div></div></section>
+    <section>
+      <p class="legende" id="legende"><b>À toi</b> : ton geste ou ta réponse. <b>Un terminal y travaille</b> : un terminal tourne dessus maintenant. <b>En file</b> : la tâche partira dès qu'une place se libère. <b>Répondu</b> : ta réponse est arrivée, la tour la traite. <b>Prêt</b> : le travail est fait, il reste une dernière marche, écrite sur la carte avec qui la fait. <b>Personne n'y travaille</b> : aucun terminal ni tâche, la tour doit relancer ou fermer. <b>Fini</b> : fait et prouvé.</p>
+      <div class="filtre" role="group" aria-label="Montrer"><button data-fd="ouvertes" aria-pressed="true">Ouvertes</button><button data-fd="toutes" aria-pressed="false">Toutes</button></div>
+      <div class="cartes grille" id="listeDemandes"><div class="vide">Lecture…</div></div>
+      <p class="ligne" id="anciennes"></p>
+      <details id="detFiniesD"><summary>Finies <span class="compte" id="nbFiniesD"></span></summary><div class="cartes grille" id="listeFinies"></div></details>
+    </section>
+    <section><h2>Écrire à la tour</h2><div class="carte"><div class="ecrire" style="margin-top:0"><label for="msg">Une précision, une correction : la tour la lit à son prochain passage (10 minutes au plus).</label><textarea id="msg" rows="3"></textarea><div class="boutons"><button class="oui" id="msgEnvoyer">Envoyer à la tour</button><span class="envoye" id="msgEtat" role="status"></span></div></div></div></section>
+  </div>
+  <div class="panneau" role="tabpanel" id="p-questions" aria-labelledby="o-questions" tabindex="0" hidden>
+    <section id="secAttentes" hidden><h2>Qui attend</h2><ol class="attentes" id="attentes"></ol></section>
+    <section id="secResultats" hidden><h2>Résultats à regarder, puis approuver</h2><div class="cartes" id="resultats"></div></section>
+    <section><h2>Questions pour toi</h2><div class="cartes" id="listeQuestions"><div class="vide">Lecture…</div></div></section>
+    <section id="secRepondues" hidden><h2>Répondues, la tour les traite</h2><div class="cartes" id="repondues"></div></section>
   </div>
   <div class="panneau" role="tabpanel" id="p-taches" aria-labelledby="o-taches" tabindex="0" hidden>
-    <section class="plein"><h2>Tes tâches</h2><div class="cartes mestaches" id="mestaches"><div class="vide">Lecture…</div></div></section>
-  </div>
-  <div class="panneau" role="tabpanel" id="p-terminaux" aria-labelledby="o-terminaux" tabindex="0" hidden>
-    <section><h2>En cours</h2><div class="cartes" id="encours"><div class="vide">Lecture…</div></div><div id="secPrets" hidden><h2>Prêts : la dernière marche</h2><div class="cartes" id="prets"></div></div></section>
-    <section><h2>Tâches à suivre</h2><div class="cartes" id="asuivre"></div></section>
-    <section class="plein"><h2>Terminées aujourd'hui</h2><div class="cartes finies" id="finies"></div></section>
-    <section class="plein"><h2>Anciennes fenêtres encore ouvertes</h2><div id="fenetres"></div></section>
+    <section><h2>Tes tâches</h2><div class="cartes grille" id="mestaches"><div class="vide">Lecture…</div></div></section>
   </div>
   <div class="panneau" role="tabpanel" id="p-journal" aria-labelledby="o-journal" tabindex="0" hidden>
-    <section class="plein"><h2>Journal</h2><div class="journal" id="texteJournal"></div></section>
+    <section><h2>Journal</h2><div class="journal" id="texteJournal"></div></section>
+    <section><details id="detFenetres"><summary>Anciennes fenêtres encore ouvertes <span class="compte" id="nbFenetres"></span></summary><div id="fenetres"></div></details></section>
   </div>
 </main>
 <div id="loupe" role="dialog" aria-modal="true" aria-label="Image en grand"><div class="nav"><button id="loupePrec" aria-label="Image précédente">←</button><button id="loupeSuiv" aria-label="Image suivante">→</button><button id="loupeFermer">Fermer</button></div><img id="loupeImg" alt=""><div class="leg" id="loupeLeg"></div></div>
@@ -172,175 +200,228 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const NOMS={travaille:'Travaille',pause:'En pause',pret:'Prêt, reste une marche',bloque:'Bloqué',erreur:'Erreur',termine:'Fini',arrete:'Arrêté'};
 const duree=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')}`:m?`${m} min`:`${s} s`};
 const heure=t=>t?new Date(t*1000).toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'}):'';
-let db=null, etat=null, envois={}, aRetirer=null, aLancer=null;
-// « Tes demandes » : le texte tapé, les cases ouvertes et les envois vivent ici, pas dans la page qui se redessine.
-let filtreD='pasfini', htmlD='';
+const liste=x=>Array.isArray(x)?x:[];
+let db=null, etat=null, envois={}, aRetirer=null, aLancer=null, filtreD='ouvertes';
+// Le texte tapé, les cases ouvertes et les envois vivent ici, pas dans la page qui se redessine.
 const brouillonD={}, ouverteD={}, envoiD={};
 let enBaseD=new Set();
-// Une demande = un document demandes/<id>. null = collection pas encore lue ; vide = on lit encore etat.demandes.
-let collD=null;
-const demandes=()=>collD&&collD.length?collD:etat&&Array.isArray(etat.demandes)?etat.demandes:[];
-const PASTILLES=[['✅','fait','Fait'],['📦','pret','Prêt'],['🟡','encours','En cours'],['⛔','toi','Attend ta réponse']];
-const pastille=s=>PASTILLES.find(p=>String(s||'').startsWith(p[0]))||['','neutre','Noté'];
-// La dernière marche d'une demande prête : ce qui reste, qui le fait, et son oui (deux touchers, comme « Arrêter »).
+let collD=null; // les cartes de demandes/ ; null = pas encore lues
+const nouvLocales={}; let nouvEnBase=new Set();
+// ---- Statuts d'une demande : calculés par la tour (pont.py), du plus urgent au moins urgent.
+const ETATS=['toi','travail','file','repondu','pret','personne','vieux','fini'];
+const LIB={toi:'À toi',travail:'Un terminal y travaille',file:'En file',repondu:'Répondu',pret:'Prêt',personne:"Personne n'y travaille",fini:'Fini',suivi:'Suivi plus bas',vieux:'Pas vérifié'};
+const rangE=e=>{const i=ETATS.indexOf(e);return i<0?ETATS.length:i};
+const PASTILLES=[['✅','fini'],['📦','pret'],['🟡','vieux'],['⛔','toi']];
+// Une carte d'avant PAGE-SIMPLE (une ligne du registre, sans parties) devient une carte à une partie.
+function norm(c){
+  if(Array.isArray(c.parties)&&c.parties.length&&c.etat)return c;
+  const p=PASTILLES.find(x=>String(c.statut||'').startsWith(x[0])), e=p?(p[1]==='toi'&&c.repondu?'repondu':p[1]):'vieux';
+  const partie={id:c.id,quand:c.quand,mots:c.mots,statut:c.statut,etat:e,v:c.v,reste:c.reste,qui:c.qui,repondu:c.repondu};
+  return {...c,etat:e,cible:c.id,parties:[partie]};
+}
+const cartesD=()=>liste(collD).map(norm);
+const cibleDe=c=>c.parties.find(p=>p.id===c.cible)||c.parties[c.parties.length-1];
+const sansPastille=s=>String(s||'').replace(/^[✅📦🟡⛔/\s]+/u,'');
+const pill=e=>`<span class="etat e-${esc(e)}">${e==='travail'?'<span class="point"></span>':''}${esc(LIB[e]||e)}</span>`;
+// ---- Redessiner une zone sans perdre la case où il écrit ni le bouton qui a le focus.
+const caches={};
+function peindre(id,html){
+  const z=$(id);if(!z||caches[id]===html)return;
+  const a=document.activeElement, dedans=a&&z.contains(a), k=dedans?(a.id||a.dataset.k):null;
+  const sel=dedans&&a.tagName==='TEXTAREA'?[a.selectionStart,a.selectionEnd]:null;
+  const valeurs={};z.querySelectorAll('textarea[id]').forEach(t=>{valeurs[t.id]=t.value});
+  z.innerHTML=caches[id]=html;
+  z.querySelectorAll('textarea[id]').forEach(t=>{if(valeurs[t.id]!=null)t.value=valeurs[t.id];else if(t.dataset.td)t.value=brouillonD[t.dataset.td]||''});
+  if(k){const b=$(k)||z.querySelector(`[data-k="${CSS.escape(k)}"]`);if(b){b.focus({preventScroll:true});if(sel&&b.setSelectionRange)b.setSelectionRange(...sel)}}
+}
+// ---- Lance la suite (deux touchers, comme « Arrêter »)
 const PORTEURS={tour:'la tour',toi:'toi',Codex:'Codex',client:'le client'};
-const aLui=x=>x.qui==='tour'||x.qui==='toi';
-function blocSuite(x){
-  if(!x.reste)return '';
-  const id=esc(x.id);
-  const btn=!aLui(x)?'':envois['ordres/suite-'+x.id]||x.repondu==='Lance la suite'?'<span class="envoye" role="status">Suite demandée : la tour s\'en occupe à son passage.</span>':aLancer&&aLancer.id===x.id&&aLancer.v===(x.v||'')?`<button class="oui" data-so="${id}">Oui, lance</button><button class="non" data-sn="${id}">Pas maintenant</button>`:`<button class="oui" data-su="${id}">Lance la suite</button>`;
-  return `<div class="suite"><p><b>Reste :</b> ${esc(x.reste)}</p><div class="boutons"><span class="porteur">Qui : ${esc(PORTEURS[x.qui]||x.qui)}</span>${btn}</div></div>`;
+const aLui=p=>p.qui==='tour'||p.qui==='toi';
+function blocReste(p,zone){
+  if(!p.reste)return '';
+  const id=esc(p.id), z=zone||'';
+  const btn=!aLui(p)?'':envois['ordres/suite-'+p.id]||p.repondu==='Lance la suite'?'<span class="envoye" role="status">Suite demandée : la tour s\'en occupe à son passage.</span>'
+    :aLancer&&aLancer.id===p.id&&aLancer.v===(p.v||'')?`<button class="oui" data-so="${id}" data-k="so${z}${id}">Oui, lance</button><button class="non" data-sn="${id}" data-k="sn${z}${id}">Pas maintenant</button>`
+    :`<button class="oui" data-su="${id}" data-k="su${z}${id}">Lance la suite</button>`;
+  return `<div class="reste"><p><b>Il reste :</b> ${esc(p.reste)}</p><div class="boutons"><span class="porteur">Qui : ${esc(PORTEURS[p.qui]||p.qui)}</span>${btn}</div></div>`;
 }
-const cartePret=x=>`<div class="carte"><div class="titre">${esc(x.mots)}</div>${blocSuite(x)}</div>`;
-function focusSuite(zone,cle,id){const b=[...$(zone).querySelectorAll('button')].find(x=>x.dataset[cle]===id);if(b)b.focus({preventScroll:true})}
-function carteDemande(x){
-  const id=esc(x.id), [signe,classe,nom]=pastille(x.statut), rep=String(x.statut||'').slice(signe.length).trim();
-  const etatE=envoiD[x.id], parti=etatE==='envoye'||enBaseD.has(x.id);
-  const ouverte=ouverteD[x.id]??(classe==='toi'&&!parti&&!x.repondu);
-  const suivi=parti?'<span class="envoye" role="status">Envoyé à la tour</span>':x.repondu&&x.repondu!=='Lance la suite'?`<span class="envoye">Reçu par la tour : « ${esc(x.repondu)} »</span>`:'';
-  const caseR=ouverte?`<div class="ecrire"><label for="rep-${id}">Ta réponse :</label><textarea id="rep-${id}" data-td="${id}" rows="2"></textarea><div class="boutons"><button class="oui" data-de="${id}"${etatE==='cours'?' disabled':''}>Envoyer</button>${etatE==='rate'?'<span class="alerte" role="alert">Pas enregistré : réessaie.</span>':''}</div></div>`:'';
-  return `<div class="carte"><div class="haut"><span class="etat ${classe}">${nom}</span><span class="quand">${esc(x.quand)}</span></div>${blocSuite(x)}
-  <blockquote>${esc(x.mots)}</blockquote>${rep?`<div class="action">${esc(rep)}</div>`:''}${x.ou&&x.ou!=='—'?`<div class="ou">Où : ${esc(x.ou)}</div>`:''}
-  <div class="boutons">${suivi}<button class="lien" data-dr="${id}" aria-expanded="${ouverte}">${ouverte?'Fermer':'Répondre'}</button></div>${caseR}</div>`;
-}
-function focusDemande(cle,id){const b=[...$('listeDemandes').querySelectorAll('button,textarea')].find(x=>x.dataset[cle]===id);if(b)b.focus({preventScroll:true})}
-function rendreDemandes(){
-  const toutes=demandes();
-  if(!toutes.length&&collD===null)return; // « Lecture… » reste tant que la collection n'est pas arrivée
-  // Une demande passée à « Fait » pendant qu'il écrit dessus reste affichée tant que son texte n'est pas parti.
-  const l=toutes.filter(x=>filtreD==='tout'||x.reste||pastille(x.statut)[1]!=='fait'||(brouillonD[x.id]||'').trim());
-  const html=l.map(carteDemande).join('')||`<div class="vide">${toutes.length?'Tout est fait.':'Aucune demande notée.'}</div>`;
-  document.querySelectorAll('[data-fd]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.fd===filtreD));
-  if(html===htmlD)return; // rien de changé : la case en cours de frappe (ou de dictée) n'est pas touchée
-  const a=document.activeElement, dedans=a&&$('listeDemandes').contains(a);
-  const cle=dedans?['td','dr','de','su','so','sn'].find(k=>k in a.dataset):null, fid=cle&&a.dataset[cle];
-  const sel=cle==='td'?[a.selectionStart,a.selectionEnd]:null;
-  $('listeDemandes').innerHTML=htmlD=html;
-  $('listeDemandes').querySelectorAll('textarea').forEach(t=>{t.value=brouillonD[t.dataset.td]||''});
-  if(cle){focusDemande(cle,fid);if(sel&&document.activeElement.dataset.td===fid)document.activeElement.setSelectionRange(...sel)}
+// ---- Répondre à une partie (messages/, comme « Écrire à la tour », avec l'id et l'empreinte vue)
+function boiteReponse(p,zone,ouvreSiRien){
+  const id=esc(p.id), etatE=envoiD[p.id], parti=etatE==='envoye'||enBaseD.has(p.id);
+  const ouverte=ouverteD[zone+p.id]??(ouvreSiRien&&!parti&&!p.repondu);
+  const suivi=parti?'<span class="envoye" role="status">Envoyé à la tour</span>':'';
+  const caseR=ouverte?`<div class="ecrire"><label for="rep-${zone}${id}">Ta réponse :</label><textarea id="rep-${zone}${id}" data-td="${id}" rows="2"></textarea><div class="boutons"><button class="oui" data-de="${id}" data-k="de${zone}${id}"${etatE==='cours'?' disabled':''}>Envoyer</button>${etatE==='rate'?'<span class="alerte" role="alert">Pas enregistré : réessaie.</span>':''}</div></div>`:'';
+  return `<div class="boutons">${suivi}<button class="lien" data-dr="${id}" data-z="${zone}" data-k="dr${zone}${id}" aria-expanded="${ouverte}">${ouverte?'Fermer':'Répondre'}</button></div>${caseR}`;
 }
 function envoyerDemande(id){
-  const x=demandes().find(z=>z.id===id), v=(brouillonD[id]||'').trim();
-  if(!db||!x||!v||envoiD[id]==='cours')return;
+  const p=cartesD().flatMap(c=>c.parties).find(z=>z.id===id), v=(brouillonD[id]||'').trim();
+  if(!db||!p||!v||envoiD[id]==='cours')return;
   const m='m'+Date.now();envoiD[id]='cours';rendre();
-  // Même mécanisme que « Écrire à la tour » : un document dans messages/.
-  db.doc('messages/'+m).set({id:m,texte:v,demande:id,vu:x.v||'',mots:Array.from(String(x.mots||'')).slice(0,120).join(''),maj:new Date().toISOString()})
-    .then(()=>{envoiD[id]='envoye';if((brouillonD[id]||'').trim()===v){delete brouillonD[id];delete ouverteD[id]}})
+  db.doc('messages/'+m).set({id:m,texte:v,demande:id,vu:p.v||'',mots:Array.from(String(p.mots||'')).slice(0,120).join(''),maj:new Date().toISOString()})
+    .then(()=>{envoiD[id]='envoye';if((brouillonD[id]||'').trim()===v){delete brouillonD[id];for(const k in ouverteD)if(k.endsWith(id))delete ouverteD[k]}})
     .catch(()=>{envoiD[id]='rate'}).finally(rendre);
 }
-// P5b : jours de calendrier entre AAAA-MM-JJ et aujourd'hui, à l'heure de l'appareil qui regarde.
+// ---- Une ligne qui dit le statut vrai d'une partie
+function phrase(p){
+  if(p.etat==='travail')return `<b>${esc(p.code||'')}</b> y travaille${p.depuis?' depuis '+duree(Date.now()/1000-p.depuis):''}.`;
+  if(p.etat==='file')return `<b>${esc(p.code||'')}</b> est en file : elle part dès qu'une place se libère.`;
+  if(p.etat==='repondu')return esc(p.detail||`Tu as répondu « ${p.repondu||''} » : la tour le traite.`);
+  if(p.etat==='toi'&&!p.reste)return `<b>La tour attend ta réponse :</b> ${esc(sansPastille(p.statut))}`;
+  if(p.etat==='pret'&&!p.reste)return 'Prêt, mais la tour doit encore écrire ce qui reste.';
+  if(p.etat==='personne')return esc(p.detail||"Aucun terminal ni tâche en file pour cette demande.");
+  if(p.etat==='fini')return esc(sansPastille(p.statut));
+  return '';
+}
+function carteDemande(c){
+  const t=cibleDe(c), autres=c.parties.length>1;
+  const ph=phrase(t);
+  const parts=autres?`<details><summary>Ses ${c.parties.length} parties</summary><ul class="parties">${c.parties.map(p=>`<li>${pill(p.etat)}<span>${esc(p.mots)}</span><span class="st">${esc(sansPastille(p.statut))}</span></li>`).join('')}</ul></details>`:'';
+  return `<div class="carte" id="d-${esc(c.id)}"><div class="haut">${pill(c.etat)}<span class="quand">${esc(c.quand)}</span></div>
+  <blockquote>${esc(c.mots)}</blockquote>${autres&&t.id!==c.id?`<div class="ligne">Partie : ${esc(t.mots)}</div>`:''}${ph?`<div class="action">${ph}</div>`:''}${blocReste(t,'d')}
+  ${c.ou&&c.ou!=='—'?`<div class="ou">Où : ${esc(c.ou)}</div>`:''}${parts}${c.etat==='fini'?'':boiteReponse(t,'d',c.etat==='toi'&&!t.reste)}</div>`;
+}
+function rendreDemandes(){
+  const toutes=cartesD();
+  document.querySelectorAll('[data-fd]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.fd===filtreD));
+  if(collD===null)return;
+  const ord=(a,b)=>rangE(a.etat)-rangE(b.etat)||(Number(b.ordre)||0)-(Number(a.ordre)||0);
+  const ouvertes=toutes.filter(c=>c.etat!=='fini'||(brouillonD[cibleDe(c).id]||'').trim()).sort(ord);
+  const finies=toutes.filter(c=>c.etat==='fini').sort(ord);
+  const l=filtreD==='toutes'?[...ouvertes,...finies]:ouvertes;
+  peindre('listeDemandes',l.map(carteDemande).join('')||`<div class="vide">${toutes.length?'Rien d\'ouvert : tout est fini.':'Aucune demande notée.'}</div>`);
+  $('detFiniesD').hidden=filtreD==='toutes'||!finies.length;
+  $('nbFiniesD').textContent=finies.length||'';
+  if(!$('detFiniesD').hidden)peindre('listeFinies',finies.map(carteDemande).join(''));
+  const n=Number(etat&&etat.demandes_anciennes)||0;
+  $('anciennes').textContent=n?`Et ${n} demande${n>1?'s':''} plus ancienne${n>1?'s':''} sans nouvelle depuis un jour : la tour doit les fermer ou les relancer.`:'';
+}
+// ---- Questions, tâches, ouvriers (repris d'avant)
 function joursDepuis(s){const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(s||'');if(!m)return null;const n=new Date();return Math.max(0,Math.round((Date.UTC(n.getFullYear(),n.getMonth(),n.getDate())-Date.UTC(+m[1],m[2]-1,+m[3]))/86400000))}
 const enJours=n=>n===0?"depuis aujourd'hui":n===1?'depuis 1 jour':`depuis ${n} jours`;
 const parAttente=l=>[...l].sort((a,b)=>String(a.depuis||'9999').localeCompare(String(b.depuis||'9999')));
 const ligneQui=t=>{const n=joursDepuis(t.depuis);return t.attend&&n!=null?`<div class="qui">${esc(t.attend)} attend ${enJours(n)}</div>`:''};
 const OU_EN_EST={proposee:'à décider',oui:'en file',en_cours:'en cours',faite:'travail fini, attente pas encore levée',bloquee:'bloqué',erreur:'en erreur',arrete:'arrêté',toi:'à toi de jouer'};
-function ligneAttente(a){
-  const n=joursDepuis(a.depuis);
-  return `<li><div class="jours">${n}<small>${n>1?'jours':'jour'}</small></div><div class="quoi"><b>${esc(a.attend)} attend</b> · ${esc(a.titre)} <span>${esc(OU_EN_EST[a.statut]||a.statut||'')}</span></div></li>`;
-}
+function ligneAttente(a){const n=joursDepuis(a.depuis);return `<li><div class="jours">${n}<small>${n>1?'jours':'jour'}</small></div><div class="quoi"><b>${esc(a.attend)} attend</b> · ${esc(a.titre)} <span>${esc(OU_EN_EST[a.statut]||a.statut||'')}</span></div></li>`}
+// « Pour : sa demande » (ses mots, déjà entre guillemets ou non), un clic mène à la carte.
+const entreGuillemets=m=>{m=String(m||'');m=m.length>80?m.slice(0,79)+'…':m;return /^«/.test(m)?m:`« ${m} »`};
+const lienDemande=pour=>pour&&pour.id?`<div class="pour">Pour : <button class="lien" data-va="${esc(pour.id)}" data-k="va${esc(pour.id)}">${esc(entreGuillemets(pour.mots))}</button></div>`:'';
 function carteOuvrier(o){
   const now=Date.now()/1000, actif=o.etat==='travaille'||o.etat==='pause', fin=o.fin||now;
-  const bloque=o.etat==='bloque', e=envois['ordres/'+o.code];
-  const btn=e?`<span class="envoye">Demandé : la tour s'en occupe au prochain passage.</span>`:actif?(o.etat==='pause'?`<button data-o="${esc(o.code)}" data-a="reprendre">Reprendre</button>`:`<button data-o="${esc(o.code)}" data-a="pause">Pause</button>`)+`<button class="non" data-o="${esc(o.code)}" data-a="arreter">Arrêter</button>`:`<button class="non" data-o="${esc(o.code)}" data-a="retirer">Retirer</button>`;
+  const bloque=o.etat==='bloque', e=envois['ordres/'+o.code], c=esc(o.code);
+  const btn=e?`<span class="envoye">Demandé : la tour s'en occupe au prochain passage.</span>`:actif?(o.etat==='pause'?`<button data-o="${c}" data-a="reprendre" data-k="re${c}">Reprendre</button>`:`<button data-o="${c}" data-a="pause" data-k="pa${c}">Pause</button>`)+`<button class="non" data-o="${c}" data-a="arreter" data-k="ar${c}">Arrêter</button>`:`<button class="non" data-o="${c}" data-a="retirer" data-k="rt${c}">Retirer</button>`;
   return `<div class="carte"><div class="haut"><span class="etat ${esc(o.etat)}">${o.etat==='travaille'?'<span class="point"></span>':''}${esc(NOMS[o.etat]||o.etat)}</span><span class="titre">${esc(o.titre||o.code)}</span></div>
-  <div class="ligne">${esc(o.projet||'')} · ${esc(o.code)} · ${actif?'depuis':'en'} ${duree(fin-(o.debut||fin))} · ${Number(o.actions)||0} actions${o.cout?` · ${Number(o.cout).toFixed(2)} $`:''}${!actif&&o.fin?` · fini à ${heure(o.fin)}`:''}</div>
-  ${actif?`<div class="action">${esc(o.action||'')}</div>`:`<div class="texte ${bloque?'rouge':''}">${esc(o.resultat||'')}</div>`}
+  <div class="ligne">${c} · ${actif?'depuis':'en'} ${duree(fin-(o.debut||fin))}${o.cout?` · ${Number(o.cout).toFixed(2)} $`:''}${!actif&&o.fin?` · fini à ${heure(o.fin)}`:''}</div>
+  ${actif?`<div class="action">${esc(o.action||'')}</div>`:`<div class="texte ${bloque?'rouge':''}">${esc(o.resultat||'')}</div>`}${lienDemande(o.pour)}
   <div class="boutons">${btn}</div></div>`;
 }
-function carteTache(t){
-  const e=envois['choix/'+t.id], attente=t.statut==='oui';
-  const btn=e?`<span class="envoye">${e==='oui'?'Oui envoyé':e==='non'?'Non envoyé':'Annulation envoyée'} : la tour l'applique au prochain passage.</span>`:attente?`<button class="non" data-t="${esc(t.id)}" data-c="annuler">Annuler</button>`:`<button class="oui" data-t="${esc(t.id)}" data-c="oui">Oui, commence</button><button class="non" data-t="${esc(t.id)}" data-c="non">Non</button>`;
-  return `<div class="carte"><div class="haut"><span class="titre">${esc(t.titre)}</span></div>
-  ${ligneQui(t)}<div class="ligne">${esc(t.projet||'')}${attente?" · approuvée, part dès qu'une place se libère":''}${t.statut==='erreur'?' · le lancement a échoué':''}</div>
-  ${t.pourquoi?`<div class="action">${esc(t.pourquoi)}</div>`:''}<div class="boutons">${btn}</div></div>`;
+function carteTache(t,auto){
+  const e=envois['choix/'+t.id], oui=t.statut==='oui', id=esc(t.id);
+  const btn=e?`<span class="envoye">${e==='oui'?'Oui envoyé':e==='non'?'Non envoyé':'Annulation envoyée'} : la tour l'applique au prochain passage.</span>`:oui?`<button class="non" data-t="${id}" data-c="annuler" data-k="an${id}">Annuler</button>`:t.statut==='proposee'?`<button class="oui" data-t="${id}" data-c="oui" data-k="ou${id}">Oui, commence</button><button class="non" data-t="${id}" data-c="non" data-k="no${id}">Non</button>`:'';
+  const ou=oui?"approuvée : part dès qu'une place se libère":t.statut==='proposee'?(auto?'proposée par la tour : part seule à son tour, sauf si tu dis non':'proposée : attend ton oui'):t.statut==='erreur'?'le lancement a échoué : la tour doit la relancer':'';
+  return `<div class="carte"><div class="haut">${t.rang?`<span class="porteur">${t.rang}<sup>${t.rang===1?'re':'e'}</sup></span>`:''}<span class="titre">${esc(t.titre)}</span></div>
+  ${ligneQui(t)}<div class="ligne">${esc(t.projet||'')}${ou?' · '+ou:''}</div>${lienDemande(t.pour)}<div class="boutons">${btn}</div></div>`;
 }
-function carteQuestion(q){
-  const e=envois['reponses/'+q.id], opts=Array.isArray(q.options)&&q.options.length?q.options:['Oui','Non'];
-  const btn=e?`<span class="envoye">« ${esc(e)} » envoyé : la tour l'applique au prochain passage.</span>`:opts.map((o,i)=>`<button class="${i===0?'oui':'non'}" data-q="${esc(q.id)}" data-r="${esc(o)}">${esc(o)}</button>`).join('');
-  const libre=e?'':`<div class="ecrire"><label for="lib-${esc(q.id)}">Autre chose, ou préciser :</label><textarea id="lib-${esc(q.id)}" rows="2"></textarea><div class="boutons"><button data-ql="${esc(q.id)}">Envoyer ce texte</button></div></div>`;
+function carteQuestion(q,zone){
+  const z=zone||'', e=envois['reponses/'+q.id], opts=liste(q.options).length?q.options:['Oui','Non'], id=esc(q.id);
+  const btn=e?`<span class="envoye">« ${esc(e)} » envoyé : la tour l'applique au prochain passage.</span>`:opts.map((o,i)=>`<button class="${i===0?'oui':'non'}" data-q="${id}" data-r="${esc(o)}" data-k="q${z}${id}-${i}">${esc(o)}</button>`).join('');
+  const libre=e?'':`<div class="ecrire"><label for="lib-${z}${id}">Autre chose, ou préciser :</label><textarea id="lib-${z}${id}" rows="2"></textarea><div class="boutons"><button data-ql="${id}" data-k="ql${z}${id}">Envoyer ce texte</button></div></div>`;
   const ims=imagesDe(q);
-  const vis=ims.length?`<div class="visuels">${ims.map((x,i)=>`<figure><button class="vis" data-vq="${esc(q.id)}" data-vi="${i}" aria-label="Voir en grand : ${esc(x.legende||'image '+(i+1))}"><img src="${esc(x.src)}" alt="${esc(x.legende||'')}" loading="lazy"></button>${x.legende?`<figcaption>${esc(x.legende)}</figcaption>`:''}</figure>`).join('')}</div>`:'';
-  return `<div class="carte"><div class="haut"><span class="titre">${esc(q.texte)}</span></div>
-  ${q.pourquoi?`<div class="action">${esc(q.pourquoi)}</div>`:''}${vis}<div class="boutons">${btn}</div>${libre}</div>`;
+  const vis=!ims.length?'':z?`<div class="boutons"><button class="lien" data-vq="${id}" data-vi="0" data-k="vq${z}${id}">Voir ${ims.length>1?`les ${ims.length} images`:"l'image"}</button></div>`:`<div class="visuels">${ims.map((x,i)=>`<figure><button class="vis" data-vq="${id}" data-vi="${i}" aria-label="Voir en grand : ${esc(x.legende||'image '+(i+1))}"><img src="${esc(x.src)}" alt="${esc(x.legende||'')}" loading="lazy"></button>${x.legende?`<figcaption>${esc(x.legende)}</figcaption>`:''}</figure>`).join('')}</div>`;
+  return `<div class="carte"><div class="haut">${z?'<span class="etat e-toi">Question</span>':''}<span class="titre">${esc(q.texte)}</span></div>
+  ${q.pourquoi?`<div class="action">${esc(q.pourquoi)}</div>`:''}${vis}<div class="boutons">${btn}</div>${z&&!e?`<details><summary>Écrire autre chose</summary>${libre}</details>`:libre}</div>`;
 }
-function imagesDe(q){return (Array.isArray(q&&q.images)?q.images:[]).filter(x=>x&&typeof x.src==='string'&&/^img\/[\w.\-]+\.(jpe?g|png|webp)$/i.test(x.src))}
+function imagesDe(q){return liste(q&&q.images).filter(x=>x&&typeof x.src==='string'&&/^img\/[\w.\-]+\.(jpe?g|png|webp)$/i.test(x.src))}
 let loupeL=[],loupeI=0;
 function loupeMontrer(){const x=loupeL[loupeI];if(!x)return;$('loupeImg').src=x.src;$('loupeImg').alt=x.legende||'';$('loupeLeg').textContent=(x.legende||'')+(loupeL.length>1?`  (${loupeI+1} sur ${loupeL.length})`:'');$('loupePrec').hidden=$('loupeSuiv').hidden=loupeL.length<2}
-function loupeOuvrir(qid,i){const q=(etat&&Array.isArray(etat.questions)?etat.questions:[]).find(z=>z.id===qid);loupeL=imagesDe(q);loupeI=Math.min(Math.max(0,i),loupeL.length-1);if(!loupeL.length)return;loupeMontrer();$('loupe').classList.add('ouvert');$('loupe').scrollTop=0;document.body.style.overflow='hidden';$('loupeFermer').focus()}
+function loupeOuvrir(qid,i){const q=liste(etat&&etat.questions).find(z=>z.id===qid);loupeL=imagesDe(q);loupeI=Math.min(Math.max(0,i),loupeL.length-1);if(!loupeL.length)return;loupeMontrer();$('loupe').classList.add('ouvert');$('loupe').scrollTop=0;document.body.style.overflow='hidden';$('loupeFermer').focus()}
 function loupeFermer(){$('loupe').classList.remove('ouvert');document.body.style.overflow='';$('loupeImg').removeAttribute('src')}
 function loupeAller(d){if(!loupeL.length)return;loupeI=(loupeI+d+loupeL.length)%loupeL.length;loupeMontrer();$('loupe').scrollTop=0}
 document.addEventListener('keydown',e=>{if(!$('loupe').classList.contains('ouvert'))return;if(e.key==='Escape')loupeFermer();if(e.key==='ArrowRight')loupeAller(1);if(e.key==='ArrowLeft')loupeAller(-1)});
-function carteMaTache(t){
-  const e=envois['faits/'+t.id], id=esc(t.id);
-  const btn=e==='retire'?'<span class="envoye">Retirée, envoyé : la tour l\'applique au prochain passage.</span>':e?'<span class="envoye">Noté : la tour le vérifie au prochain passage.</span>':aRetirer===t.id?`<span class="confirme">Retirer de tes tâches sans la faire ?</span><button class="oui" data-ro="${id}">Oui, retirer</button><button class="non" data-rn="${id}">Garder</button>`:`<button class="oui" data-f="${id}">C'est fait</button><button class="retirer" data-r1="${id}">Retirer</button>`;
-  return `<div class="carte"><div class="haut"><span class="titre">${esc(t.titre)}</span></div>
+function carteMaTache(t,zone){
+  const z=zone||'', e=envois['faits/'+t.id], id=esc(t.id);
+  const btn=e==='retire'?'<span class="envoye">Retirée, envoyé : la tour l\'applique au prochain passage.</span>':e?'<span class="envoye">Noté : la tour le vérifie au prochain passage.</span>':aRetirer===t.id?`<span class="confirme">Retirer de tes tâches sans la faire ?</span><button class="oui" data-ro="${id}" data-k="ro${z}${id}">Oui, retirer</button><button class="non" data-rn="${id}" data-k="rn${z}${id}">Garder</button>`:`<button class="oui" data-f="${id}" data-k="f${z}${id}">C'est fait</button><button class="retirer" data-r1="${id}" data-k="r1${z}${id}">Retirer</button>`;
+  return `<div class="carte"><div class="haut">${z?'<span class="etat e-toi">Ta tâche</span>':''}<span class="titre">${esc(t.titre)}</span></div>
   ${ligneQui(t)}${t.detail?`<div class="action">${esc(t.detail)}</div>`:''}${t.ou?`<div class="ou">Où : ${esc(t.ou)}</div>`:''}
   <div class="boutons">${btn}</div></div>`;
 }
-function focusTache(cle,id){const b=[...$('mestaches').querySelectorAll('button')].find(x=>x.dataset[cle]===id);if(b)b.focus({preventScroll:true})}
+// ---- À toi : une carte par geste qu'il est seul à pouvoir faire
+// À toi et Prêts : la partie qui attend en titre ; sa demande d'origine en deux lignes au plus, un clic y mène.
+const origine=c=>`<div class="ligne clamp">Demande : <button class="lien" data-va="${esc(c.id)}" data-k="vo${esc(c.id)}">${esc(entreGuillemets(c.mots))}</button></div>`;
+function carteAtoi(c,p){
+  const part=p.id!==c.id;
+  return `<div class="carte"><div class="haut">${pill('toi')}<span class="quand">${esc(c.quand)}</span></div>${part?`<div class="titre" style="margin-top:6px">${esc(p.mots)}</div>${origine(c)}`:`<blockquote>${esc(c.mots)}</blockquote>`}
+  ${p.reste?blocReste(p,'m'):`<div class="action">${phrase(p)}</div>`}${boiteReponse(p,'m',!p.reste)}</div>`;
+}
+function cartePret(c,p){
+  return `<div class="carte"><div class="haut">${pill(p.etat)}<span class="titre">${esc(p.id===c.id?c.mots:p.mots)}</span></div>${p.id!==c.id?origine(c):''}${blocReste(p,'p')}</div>`;
+}
+function carteNouvelle(n){
+  const t=n.tache?`Tâche <b>${esc(n.tache)}</b> : ${esc({oui:"en file, part dès qu'une place se libère",proposee:'en file',en_cours:'un terminal y travaille',faite:'faite',bloquee:'bloquée',erreur:'en erreur',non:'refusée',inconnue:'créée'}[n.statut]||n.statut||'créée')}`:n.recu?'Reçue par la tour : elle écrit la consigne.':n.etat==='rate'?'<span class="alerte">Pas enregistré : réessaie.</span>':"Envoyée : la tour la lit à son prochain passage.";
+  return `<div class="carte"><div class="haut"><span class="etat ${n.tache?'e-file':'e-fini'}">Nouvelle</span><span class="quand">${n.recu?heure(n.recu):''}</span></div><div class="action">${esc(n.texte)}</div><div class="ligne">${t}</div></div>`;
+}
 function rendre(){
   if(!etat)return;
-  // Ce qui change au-dessus de la case où il écrit (nouvelle demande, question) ne la fait pas bouger à l'écran.
-  const saisie=document.activeElement&&document.activeElement.tagName==='TEXTAREA'?document.activeElement.id:null;
-  const haut0=saisie?$(saisie).getBoundingClientRect().top:0;
-  const d=etat, os=Array.isArray(d.ouvriers)?d.ouvriers:[], now=Date.now()/1000;
+  const d=etat, os=liste(d.ouvriers), now=Date.now()/1000;
   const encours=os.filter(o=>o.etat==='travaille'||o.etat==='pause');
   const finies=os.filter(o=>!(o.etat==='travaille'||o.etat==='pause')).sort((a,b)=>(b.fin||0)-(a.fin||0));
-  const taches=Array.isArray(d.taches)?d.taches:[], vise=Number(d.vise)||12;
+  const taches=liste(d.taches), max=Number(d.max)||8;
   $('nombre').textContent=encours.length;
-  $('sur').textContent=`en cours, sur ${vise} visés`;
-  $('barre').style.width=Math.min(100,encours.length/vise*100)+'%';
+  $('sur').textContent=`sur ${max} au travail`;
+  $('barre').style.width=Math.min(100,encours.length/max*100)+'%';
   const age=now-(Number(d.maj)||0), sem=d.jauge&&d.jauge.semaine;
-  $('chiffres').innerHTML=`<span><b>${(Array.isArray(d.questions)?d.questions:[]).length}</b> questions</span><span><b>${(Array.isArray(d.mes_taches)?d.mes_taches:[]).length}</b> tâches pour toi</span><span><b>${taches.filter(t=>t.statut==='proposee').length}</b> à décider</span><span><b>${taches.filter(t=>t.statut==='oui').length}</b> en file</span><span><b>${finies.length}</b> terminées</span>${sem!=null?`<span>compte : <b>${esc(sem)} %</b> de la semaine</span>`:''}<span class="${age>900?'alerte':''}">tour : ${age>900?'pas de nouvelles depuis '+duree(age):'à jour à '+heure(d.maj)}</span>`;
-  const at=parAttente((Array.isArray(d.attentes)?d.attentes:[]).filter(a=>a&&a.attend&&joursDepuis(a.depuis)!=null));
-  $('attentes').innerHTML=at.map(ligneAttente).join('');
-  $('secAttentes').hidden=!at.length;
-  const qs=Array.isArray(d.questions)?d.questions:[];
-  const brouillons={},actif=document.activeElement&&document.activeElement.id;
-  document.querySelectorAll('#listeQuestions textarea,#resultats textarea').forEach(t=>{brouillons[t.id]=t.value});
-  const avecImages=qs.filter(q=>imagesDe(q).length), sansImages=qs.filter(q=>!imagesDe(q).length);
-  $('resultats').innerHTML=avecImages.map(carteQuestion).join('');
-  $('secResultats').hidden=!avecImages.length;
-  $('listeQuestions').innerHTML=sansImages.map(carteQuestion).join('')||'<div class="vide">Aucune question pour l\'instant.</div>';
-  document.querySelectorAll('#listeQuestions textarea,#resultats textarea').forEach(t=>{if(brouillons[t.id])t.value=brouillons[t.id]});
-  if(actif&&actif.startsWith('lib-')&&$(actif)){const t=$(actif);t.focus({preventScroll:true});t.setSelectionRange(t.value.length,t.value.length)}
+  const qs=liste(d.questions), mt=liste(d.mes_taches), cs=cartesD();
+  const fileT=taches.filter(t=>t.statut==='oui'||t.statut==='proposee').sort((a,b)=>(a.rang||99)-(b.rang||99));
+  $('chiffres').innerHTML=`<span><b>${fileT.length}</b> en file</span>${sem!=null?`<span>compte : <b>${esc(sem)} %</b> de la semaine</span>`:''}<span class="${age>900?'alerte':''}">tour : ${age>900?'pas de nouvelles depuis '+duree(age):'à jour à '+heure(d.maj)}</span>`;
+  // À toi
+  const partsToi=cs.flatMap(c=>c.parties.filter(p=>p.etat==='toi').map(p=>[c,p]));
+  const qsL=qs.filter(q=>!envois['reponses/'+q.id]), mtL=mt.filter(t=>!envois['faits/'+t.id]);
+  peindre('atoi',[...qs.map(q=>carteQuestion(q,'m')),...partsToi.map(([c,p])=>carteAtoi(c,p)),...mt.map(t=>carteMaTache(t,'m'))].join('')||'<div class="vide">Rien n\'attend ton geste.</div>');
+  const nToi=qsL.length+partsToi.filter(([,p])=>!(envoiD[p.id]==='envoye'||enBaseD.has(p.id)||envois['ordres/suite-'+p.id])).length+mtL.length;
+  $('sousAtoi').textContent=nToi?`${nToi} geste${nToi>1?'s':''}`:'';
+  // Terminaux
+  $('sousTerminaux').textContent=`${encours.length} sur ${max} au travail`;
+  peindre('encours',encours.map(carteOuvrier).join('')||'<div class="vide">Aucun terminal au travail.</div>');
+  $('nbFinies').textContent=finies.length||'';
+  peindre('finies',finies.map(carteOuvrier).join('')||'<div class="vide">Rien de terminé aujourd\'hui.</div>');
+  // En file : ses nouvelles tâches, puis la file dans l'ordre de départ
+  const recues=liste(d.nouvelles), ids=new Set(recues.map(n=>n.id));
+  const locales=Object.entries(nouvLocales).filter(([i])=>!ids.has(i)).map(([id,n])=>({id,...n}));
+  peindre('nouvelles',[...locales,...recues].map(carteNouvelle).join(''));
+  const erreurs=taches.filter(t=>t.statut==='erreur');
+  peindre('asuivre',[...fileT,...erreurs].map(t=>carteTache(t,d.auto)).join('')||'<div class="vide">Rien en file. La tour la remplit ; tu peux aussi écrire une tâche ci-dessus.</div>');
+  $('sousFile').textContent=fileT.length?`${fileT.length} dans l'ordre de départ`:'';
+  // Prêts
+  const partsPret=cs.flatMap(c=>c.parties.filter(p=>p.reste&&(p.etat==='pret'||p.repondu==='Lance la suite')).map(p=>[c,p])).sort((a,b)=>(a[1].qui==='tour'?0:1)-(b[1].qui==='tour'?0:1));
+  const sansReste=cs.flatMap(c=>c.parties.filter(p=>p.etat==='pret'&&!p.reste)).length;
+  peindre('prets',partsPret.map(([c,p])=>cartePret(c,p)).join('')+(sansReste?`<div class="ligne">Et ${sansReste} prête${sansReste>1?'s':''} dont la tour n'a pas encore écrit ce qui reste : <button class="lien" data-onglet="demandes" data-k="voirPrets">voir Mes demandes</button></div>`:'')||'<div class="vide">Rien de prêt en attente.</div>');
+  // Mes demandes
   rendreDemandes();
-  const mt=Array.isArray(d.mes_taches)?d.mes_taches:[];
-  // La page se redessine toutes les 15 s : le bouton qui avait le focus le garde (la confirmation vit dans aRetirer).
-  const f0=document.activeElement, cle=f0&&$('mestaches').contains(f0)?['f','r1','ro','rn'].find(k=>k in f0.dataset):null, fid=cle&&f0.dataset[cle];
-  $('mestaches').innerHTML=parAttente(mt).map(carteMaTache).join('')||'<div class="vide">Rien à faire de ton côté.</div>';
-  if(cle)focusTache(cle,fid);
-  $('encours').innerHTML=encours.map(carteOuvrier).join('')||'<div class="vide">Aucun ouvrier au travail.</div>';
-  const prets=demandes().filter(x=>x.reste&&aLui(x)).sort((a,b)=>(a.qui==='toi')-(b.qui==='toi'));
-  const f1=document.activeElement, cs=f1&&$('prets').contains(f1)?['su','so','sn'].find(k=>k in f1.dataset):null, sid=cs&&f1.dataset[cs];
-  $('prets').innerHTML=prets.map(cartePret).join('');
-  $('secPrets').hidden=!prets.length;
-  if(cs)focusSuite('prets',cs,sid);
-  $('asuivre').innerHTML=parAttente(taches.filter(t=>['proposee','oui','erreur'].includes(t.statut))).map(carteTache).join('')||'<div class="vide">Rien à décider.</div>';
-  $('finies').innerHTML=finies.map(carteOuvrier).join('')||'<div class="vide">Rien de terminé aujourd\'hui.</div>';
-  const f=Array.isArray(d.fenetres)?d.fenetres:[];
-  $('fenetres').innerHTML=f.length?`<table class="stack"><thead><tr><th>Fenêtre</th><th>Statut</th><th>Dossier</th></tr></thead><tbody>${f.map(x=>`<tr><td data-l="Fenêtre">${esc(x.nom)}</td><td data-l="Statut">${esc({busy:'travaille',idle:'au repos',waiting:'attend une réponse'}[x.statut]||x.statut||'')}</td><td data-l="Dossier">${esc(x.dossier)}</td></tr>`).join('')}</tbody></table>`:'<div class="vide">Aucune.</div>';
-  $('texteJournal').textContent=(Array.isArray(d.journal)?d.journal:[]).join('\n')||'Rien encore.';
-  // Pastilles des onglets : ce qui attend encore quelque chose de lui (ou tourne, pour Terminaux). Zéro = pas de pastille.
-  const nb={questions:qs.filter(q=>!envois['reponses/'+q.id]).length,
-    demandes:demandes().filter(x=>pastille(x.statut)[1]!=='fait').length,
-    taches:mt.filter(t=>!envois['faits/'+t.id]).length, terminaux:encours.length};
+  // Questions
+  const at=parAttente(liste(d.attentes).filter(a=>a&&a.attend&&joursDepuis(a.depuis)!=null));
+  $('attentes').innerHTML=at.map(ligneAttente).join('');$('secAttentes').hidden=!at.length;
+  const avec=qs.filter(q=>imagesDe(q).length), sans=qs.filter(q=>!imagesDe(q).length);
+  peindre('resultats',avec.map(q=>carteQuestion(q)).join(''));$('secResultats').hidden=!avec.length;
+  peindre('listeQuestions',sans.map(q=>carteQuestion(q)).join('')||'<div class="vide">Aucune question pour l\'instant.</div>');
+  const rq=liste(d.questions_repondues);
+  peindre('repondues',rq.map(q=>`<div class="carte"><div class="haut">${pill('repondu')}<span class="titre">${esc(q.texte)}</span></div><div class="action">Ta réponse : « ${esc(q.reponse)} »${q.repondu_a?` (reçue à ${heure(q.repondu_a)})`:''}</div></div>`).join(''));$('secRepondues').hidden=!rq.length;
+  // Mes tâches, journal, fenêtres
+  peindre('mestaches',parAttente(mt).map(t=>carteMaTache(t)).join('')||'<div class="vide">Rien à faire de ton côté.</div>');
+  $('texteJournal').textContent=liste(d.journal).join('\n')||'Rien encore.';
+  const f=liste(d.fenetres);$('nbFenetres').textContent=f.length||'';
+  peindre('fenetres',f.length?`<table class="stack"><thead><tr><th>Fenêtre</th><th>Statut</th><th>Dossier</th></tr></thead><tbody>${f.map(x=>`<tr><td data-l="Fenêtre">${esc(x.nom)}</td><td data-l="Statut">${esc({busy:'travaille',idle:'au repos',waiting:'attend une réponse'}[x.statut]||x.statut||'')}</td><td data-l="Dossier">${esc(x.dossier)}</td></tr>`).join('')}</tbody></table>`:'<div class="vide">Aucune.</div>');
+  // Pastilles des onglets
+  const nb={maintenant:nToi,demandes:cs.filter(c=>c.etat!=='fini').length,questions:qsL.length,taches:mtL.length};
   for(const k in nb)$('c-'+k).textContent=nb[k]||'';
-  $('c-questions').classList.toggle('chaud',nb.questions>0);
-  // Onglet par défaut, une seule fois, quand l'état ET les réponses déjà en base sont lus : Questions s'il en reste sans réponse, sinon Mes demandes.
-  if(!ongletFixe&&reponsesLues){ongletFixe=true;montrer(nb.questions?'questions':'demandes')}
-  if(saisie&&$(saisie)){const d1=$(saisie).getBoundingClientRect().top-haut0;if(Math.abs(d1)>1)scrollBy(0,d1)}
+  $('c-maintenant').classList.toggle('chaud',nToi>0);$('c-questions').classList.toggle('chaud',qsL.length>0);
 }
 function envoyer(chemin,corps,cle){
   if(!db)return;
   envois[chemin]=cle;rendre();
   db.doc(chemin).set(Object.assign(corps,{maj:new Date().toISOString()})).catch(()=>{delete envois[chemin];rendre();$('chiffres').insertAdjacentHTML('beforeend','<span class="alerte">Pas enregistré : réessaie.</span>')});
 }
-// Onglets (08-12 : « une section en haut, comme une application ») : un seul visible à la fois.
-// L'onglet choisi vit dans l'adresse (#questions, #demandes…) : il tient au redessin de 15 s et au rechargement.
-const ONGLETS=['questions','demandes','taches','terminaux','journal'];
-let onglet='questions', ongletFixe=false, reponsesLues=false;
-// Une adresse mal formée (#100%) ne doit pas arrêter la page : decodeURIComponent lève une erreur.
+// Onglets : un seul visible ; l'onglet choisi vit dans l'adresse (#maintenant, #demandes…).
+const ONGLETS=['maintenant','demandes','questions','taches','journal'];
+let onglet='maintenant';
 const ongletAdresse=()=>{let h=null;try{h=decodeURIComponent(location.hash.slice(1))}catch(e){}return ONGLETS.includes(h)?h:null};
 function montrer(nom,focus){
   onglet=nom;
@@ -348,49 +429,55 @@ function montrer(nom,focus){
   document.querySelectorAll('[role=tabpanel]').forEach(p=>{p.hidden=p.id!=='p-'+nom});
 }
 function choisir(nom,focus){
-  ongletFixe=true;montrer(nom,focus);
+  montrer(nom,focus);
   if(location.hash!=='#'+nom){try{history.replaceState(null,'','#'+nom)}catch(e){location.hash=nom}}
-  // Barre déjà collée en haut : le nouvel onglet s'ouvre à son début, pas au milieu.
   const y=document.querySelector('.tete').offsetHeight;if(scrollY>y)scrollTo(0,y);
 }
-{const h=ongletAdresse();if(h){ongletFixe=true;montrer(h)}}
-addEventListener('hashchange',()=>{const h=ongletAdresse();if(h&&h!==onglet){ongletFixe=true;montrer(h)}});
+{const h=ongletAdresse();if(h)montrer(h)}
+addEventListener('hashchange',()=>{const h=ongletAdresse();if(h&&h!==onglet)montrer(h)});
 $('rangOnglets').addEventListener('keydown',e=>{
   const i=ONGLETS.indexOf(onglet),n=ONGLETS.length;
   const j={ArrowRight:(i+1)%n,ArrowLeft:(i+n-1)%n,Home:0,End:n-1}[e.key];
   if(j==null)return;e.preventDefault();choisir(ONGLETS[j],true);
 });
+function allerDemande(id){
+  filtreD='toutes';choisir('demandes');rendre();
+  const c=$('d-'+id);if(!c)return;
+  c.scrollIntoView({block:'center'});c.classList.remove('repere');void c.offsetWidth;c.classList.add('repere');
+  const b=c.querySelector('button,summary');if(b)b.focus({preventScroll:true});
+}
 document.addEventListener('click',e=>{
   if(e.target.id==='loupe'||e.target.id==='loupeImg'){loupeFermer();return}
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.onglet){choisir(b.dataset.onglet);return}
+  if(b.dataset.va){allerDemande(b.dataset.va);return}
   if(b.dataset.vq){loupeOuvrir(b.dataset.vq,Number(b.dataset.vi)||0);return}
   if(b.id==='loupeFermer'){loupeFermer();return}
   if(b.id==='loupePrec'){loupeAller(-1);return}
   if(b.id==='loupeSuiv'){loupeAller(1);return}
-  if(b.dataset.fd){filtreD=b.dataset.fd;rendre()}
-  if(b.dataset.dr){const id=b.dataset.dr, ouvre=b.getAttribute('aria-expanded')!=='true';ouverteD[id]=ouvre;if(envoiD[id]==='rate')delete envoiD[id];rendre();focusDemande(ouvre?'td':'dr',id)}
-  if(b.dataset.de)envoyerDemande(b.dataset.de);
-  {const zone=b.closest('#prets')?'prets':'listeDemandes';
-    if(b.dataset.su){const x=demandes().find(z=>z.id===b.dataset.su);aLancer=x?{id:x.id,v:x.v||''}:null;rendre();focusSuite(zone,'sn',b.dataset.su)}
-    if(b.dataset.sn){aLancer=null;rendre();focusSuite(zone,'su',b.dataset.sn)}
-    // e.detail>1 : le 2e clic d'un double-clic sur « Lance la suite » ne confirme pas.
-    if(b.dataset.so&&e.detail<2){const i=b.dataset.so,a=aLancer;aLancer=null;
-      if(a&&a.id===i)envoyer('ordres/suite-'+i,{type:'suite',demande:i,vu:a.v,quand:new Date().toISOString()},'suite')}}
-  if(b.dataset.q)envoyer('reponses/'+b.dataset.q,{id:b.dataset.q,reponse:b.dataset.r},b.dataset.r);
-  if(b.dataset.ql){const t=$('lib-'+b.dataset.ql),v=(t&&t.value||'').trim();if(v)envoyer('reponses/'+b.dataset.ql,{id:b.dataset.ql,reponse:v,libre:true},v)}
-  if(b.dataset.f)envoyer('faits/'+b.dataset.f,{id:b.dataset.f,fait:true},'fait');
-  if(b.dataset.r1){aRetirer=b.dataset.r1;rendre();focusTache('rn',b.dataset.r1)}
-  if(b.dataset.rn){aRetirer=null;rendre();focusTache('r1',b.dataset.rn)}
-  // e.detail>1 : le 2e clic d'un double-clic sur « Retirer » ne confirme pas.
-  if(b.dataset.ro&&e.detail<2){aRetirer=null;envoyer('faits/'+b.dataset.ro,{id:b.dataset.ro,retire:true},'retire')}
+  if(b.dataset.fd){filtreD=b.dataset.fd;rendre();return}
+  if(b.dataset.dr){const id=b.dataset.dr,z=b.dataset.z||'',ouvre=b.getAttribute('aria-expanded')!=='true';ouverteD[z+id]=ouvre;if(envoiD[id]==='rate')delete envoiD[id];rendre();const t=ouvre?$('rep-'+z+id):null;if(t)t.focus();return}
+  if(b.dataset.de){envoyerDemande(b.dataset.de);return}
+  if(b.dataset.su){const p=cartesD().flatMap(c=>c.parties).find(z=>z.id===b.dataset.su);aLancer=p?{id:p.id,v:p.v||''}:null;const k=b.dataset.k.replace(/^su/,'sn');rendre();const n=document.querySelector(`[data-k="${CSS.escape(k)}"]`);if(n)n.focus({preventScroll:true});return}
+  if(b.dataset.sn){aLancer=null;const k=b.dataset.k.replace(/^sn/,'su');rendre();const n=document.querySelector(`[data-k="${CSS.escape(k)}"]`);if(n)n.focus({preventScroll:true});return}
+  // e.detail>1 : le 2e clic d'un double-clic ne confirme pas.
+  if(b.dataset.so&&e.detail<2){const i=b.dataset.so,a=aLancer;aLancer=null;if(a&&a.id===i)envoyer('ordres/suite-'+i,{type:'suite',demande:i,vu:a.v,quand:new Date().toISOString()},'suite');return}
+  if(b.dataset.q){envoyer('reponses/'+b.dataset.q,{id:b.dataset.q,reponse:b.dataset.r},b.dataset.r);return}
+  if(b.dataset.ql){const t=b.closest('.carte').querySelector('textarea'),v=(t&&t.value||'').trim();if(v)envoyer('reponses/'+b.dataset.ql,{id:b.dataset.ql,reponse:v,libre:true},v);return}
+  if(b.dataset.f){envoyer('faits/'+b.dataset.f,{id:b.dataset.f,fait:true},'fait');return}
+  if(b.dataset.r1){aRetirer=b.dataset.r1;const k=b.dataset.k.replace(/^r1/,'rn');rendre();const n=document.querySelector(`[data-k="${CSS.escape(k)}"]`);if(n)n.focus({preventScroll:true});return}
+  if(b.dataset.rn){aRetirer=null;const k=b.dataset.k.replace(/^rn/,'r1');rendre();const n=document.querySelector(`[data-k="${CSS.escape(k)}"]`);if(n)n.focus({preventScroll:true});return}
+  if(b.dataset.ro&&e.detail<2){aRetirer=null;envoyer('faits/'+b.dataset.ro,{id:b.dataset.ro,retire:true},'retire');return}
   if(b.id==='msgEnvoyer'){const v=$('msg').value.trim();if(!v||!db)return;const id='m'+Date.now();b.disabled=true;
-    db.doc('messages/'+id).set({id,texte:v,maj:new Date().toISOString()}).then(()=>{$('msg').value='';$('msgEtat').textContent='Envoyé à '+new Date().toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'})+' : la tour le lit à son prochain passage.'}).catch(()=>{$('msgEtat').textContent='Pas enregistré : réessaie.'}).finally(()=>{b.disabled=false})}
-  if(b.dataset.t)envoyer('choix/'+b.dataset.t,{id:b.dataset.t,choix:b.dataset.c},b.dataset.c);
+    db.doc('messages/'+id).set({id,texte:v,maj:new Date().toISOString()}).then(()=>{$('msg').value='';$('msgEtat').textContent='Envoyé à '+heure(Date.now()/1000)+' : la tour le lit à son prochain passage.'}).catch(()=>{$('msgEtat').textContent='Pas enregistré : réessaie.'}).finally(()=>{b.disabled=false});return}
+  if(b.id==='nouvEnvoyer'){const v=$('nouv').value.trim();if(!v||!db)return;const id='n'+Date.now();b.disabled=true;nouvLocales[id]={texte:v,etat:'cours'};rendre();
+    db.doc('nouvelles/'+id).set({id,texte:v,quand:new Date().toISOString(),maj:new Date().toISOString()}).then(()=>{$('nouv').value='';nouvLocales[id].etat='envoye';$('nouvEtat').textContent='Envoyée à '+heure(Date.now()/1000)+'.'}).catch(()=>{nouvLocales[id].etat='rate';$('nouvEtat').textContent='Pas enregistré : réessaie.'}).finally(()=>{b.disabled=false;rendre()});return}
+  if(b.dataset.t){envoyer('choix/'+b.dataset.t,{id:b.dataset.t,choix:b.dataset.c},b.dataset.c);return}
   if(b.dataset.o){if(b.dataset.a==='arreter'&&!b.dataset.sur){b.dataset.sur=1;b.textContent='Sûr ? Arrêter';return}envoyer('ordres/'+b.dataset.o,{code:b.dataset.o,action:b.dataset.a},b.dataset.a)}
 });
 // La case garde son texte hors de la page ; dès qu'il tape, elle reste ouverte même si le statut change.
-document.addEventListener('input',e=>{const id=e.target.dataset&&e.target.dataset.td;if(id){brouillonD[id]=e.target.value;ouverteD[id]=true}});
+document.addEventListener('input',e=>{const id=e.target.dataset&&e.target.dataset.td;if(id){brouillonD[id]=e.target.value;const z=e.target.id.slice(4,5);ouverteD[z+id]=true}});
+document.addEventListener('toggle',e=>{if(e.target.id==='detFiniesD'&&e.target.open)rendre()},true);
 if(window.claude&&typeof window.claude.use==='function'){
   window.claude.use('db').then(d=>{
     if(!d){$('chiffres').textContent='Connecte-toi à claude.ai pour voir la tour.';return}
@@ -399,14 +486,13 @@ if(window.claude&&typeof window.claude.use==='function'){
     db.collection('demandes').onSnapshot(sn=>{const l=[];for(const x of sn.docs.filter(z=>z.exists)){try{const v=x.data();if(v&&v.id)l.push(v)}catch(e){}}
       collD=l.sort((a,b)=>(Number(b.ordre)||0)-(Number(a.ordre)||0));rendre()},()=>{collD=collD||[];rendre()});
     const deja=new Set();
-    // 08-12 (réponses données deux fois) : un clic n'était retenu que dans l'onglet
-    // ouvert ; la page rechargée (ou un autre appareil) remontrait les boutons jusqu'au passage de la tour. Le document déjà
-    // dans la base compte maintenant comme « envoyé », partout.
-    const vider=col=>db.collection(col).onSnapshot(sn=>{const docs=sn.docs.filter(x=>x.exists);const vus=new Set(docs.map(x=>col+'/'+x.id));vus.forEach(k=>deja.add(k));let ch=false;for(const x of docs){const k=col+'/'+x.id;if(!(k in envois)){let v={};try{v=x.data()||{}}catch(e){}envois[k]=String(v.reponse||v.choix||v.action||(v.retire?'retire':v.fait?'fait':'envoyé'));ch=true}}for(const k of Object.keys(envois))if(k.startsWith(col+'/')&&deja.has(k)&&!vus.has(k)){delete envois[k];deja.delete(k);ch=true}if(col==='reponses')reponsesLues=true;if(ch||col==='reponses')rendre()},()=>{});
+    // Un document déjà dans la base compte comme « envoyé », partout (page rechargée, autre appareil).
+    const vider=col=>db.collection(col).onSnapshot(sn=>{const docs=sn.docs.filter(x=>x.exists);const vus=new Set(docs.map(x=>col+'/'+x.id));vus.forEach(k=>deja.add(k));let ch=false;for(const x of docs){const k=col+'/'+x.id;if(!(k in envois)){let v={};try{v=x.data()||{}}catch(e){}envois[k]=String(v.reponse||v.choix||v.action||(v.retire?'retire':v.fait?'fait':'envoyé'));ch=true}}for(const k of Object.keys(envois))if(k.startsWith(col+'/')&&deja.has(k)&&!vus.has(k)){delete envois[k];deja.delete(k);ch=true}if(ch)rendre()},()=>{});
     vider('choix');vider('ordres');vider('reponses');vider('faits');
-    // Réponse à une demande pas encore lue par la tour : « Envoyé à la tour » aussi après rechargement ou ailleurs.
     db.collection('messages').onSnapshot(sn=>{const n=new Set();for(const x of sn.docs.filter(z=>z.exists)){try{const v=x.data()||{};if(v.demande)n.add(String(v.demande))}catch(e){}}
       for(const id of enBaseD)if(!n.has(id)&&envoiD[id]==='envoye')delete envoiD[id];enBaseD=n;rendre()},()=>{});
+    // Nouvelles tâches pas encore lues par la tour : visibles, même après rechargement.
+    db.collection('nouvelles').onSnapshot(sn=>{for(const x of sn.docs.filter(z=>z.exists)){try{const v=x.data()||{};if(v.id&&!nouvLocales[v.id])nouvLocales[v.id]={texte:String(v.texte||''),etat:'envoye'}}catch(e){}}rendre()},()=>{});
   });
 }
 setInterval(rendre,15000);
