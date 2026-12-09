@@ -80,6 +80,8 @@ textarea:focus-visible{outline:3px solid var(--bleu);outline-offset:2px}
 .filtre button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .quand{font-size:13px;color:var(--mute)}
 .fait{background:#1d7a46}.pret{background:var(--bleu)}.encours{background:var(--ambre)}.toi{background:var(--rouge)}.neutre{background:var(--gris)}
+/* Ouvrier prêt : vert doux. #finies pour ne pas repeindre la pastille « Prêt » des demandes. */
+#finies .etat.pret{background:color-mix(in srgb,#1d7a46 22%,var(--panel));color:var(--ink)}
 blockquote{margin:10px 0 0;padding:0 0 0 12px;border-left:3px solid var(--bouton);font:500 16px/1.45 Inter,sans-serif;overflow-wrap:anywhere}
 button.lien{background:transparent;color:var(--bleu);padding:0;text-decoration:underline;text-underline-offset:3px}
 :root[data-theme=dark] button.lien{color:#7fa8f5}
@@ -167,7 +169,7 @@ button.vis img{display:block;width:100%;height:auto}
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const NOMS={travaille:'Travaille',pause:'En pause',bloque:'Bloqué',erreur:'Erreur',termine:'Terminé',arrete:'Arrêté'};
+const NOMS={travaille:'Travaille',pause:'En pause',pret:'Prêt, reste une marche',bloque:'Bloqué',erreur:'Erreur',termine:'Fini',arrete:'Arrêté'};
 const duree=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h} h ${String(m).padStart(2,'0')}`:m?`${m} min`:`${s} s`};
 const heure=t=>t?new Date(t*1000).toLocaleTimeString('fr-CA',{hour:'2-digit',minute:'2-digit'}):'';
 let db=null, etat=null, envois={}, aRetirer=null, aLancer=null;
@@ -238,7 +240,7 @@ function ligneAttente(a){
 }
 function carteOuvrier(o){
   const now=Date.now()/1000, actif=o.etat==='travaille'||o.etat==='pause', fin=o.fin||now;
-  const bloque=String(o.resultat||'').includes('BLOQUÉ'), e=envois['ordres/'+o.code];
+  const bloque=o.etat==='bloque', e=envois['ordres/'+o.code];
   const btn=e?`<span class="envoye">Demandé : la tour s'en occupe au prochain passage.</span>`:actif?(o.etat==='pause'?`<button data-o="${esc(o.code)}" data-a="reprendre">Reprendre</button>`:`<button data-o="${esc(o.code)}" data-a="pause">Pause</button>`)+`<button class="non" data-o="${esc(o.code)}" data-a="arreter">Arrêter</button>`:`<button class="non" data-o="${esc(o.code)}" data-a="retirer">Retirer</button>`;
   return `<div class="carte"><div class="haut"><span class="etat ${esc(o.etat)}">${o.etat==='travaille'?'<span class="point"></span>':''}${esc(NOMS[o.etat]||o.etat)}</span><span class="titre">${esc(o.titre||o.code)}</span></div>
   <div class="ligne">${esc(o.projet||'')} · ${esc(o.code)} · ${actif?'depuis':'en'} ${duree(fin-(o.debut||fin))} · ${Number(o.actions)||0} actions${o.cout?` · ${Number(o.cout).toFixed(2)} $`:''}${!actif&&o.fin?` · fini à ${heure(o.fin)}`:''}</div>
