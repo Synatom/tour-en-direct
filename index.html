@@ -222,6 +222,10 @@ let db=null, etat=null, envois={}, aRetirer=null, aLancer=null, aFermer=null, fi
 const brouillonD={}, ouverteD={}, envoiD={};
 let enBaseD=new Set();
 let collD=null; // les cartes de demandes/ ; null = pas encore lues
+// PONT-ECRIRE-COURT (11-12) : une partie = un document parties/<id> {…, demande, rang}. Une carte qui porte encore son tableau
+// « parties » (pont d'avant, ou pas encore réécrite) le garde ; sinon ses parties viennent de parties/, dans l'ordre de rang.
+let collP=null; // {id de demande: [parties]} ; null = pas encore lues
+const avecParties=c=>Array.isArray(c.parties)&&c.parties.length?c:(collP&&collP[c.id]&&collP[c.id].length?{...c,parties:collP[c.id]}:c);
 const nouvLocales={}; let nouvEnBase=new Set();
 // ---- Statuts d'une demande : calculés par la tour (pont.py), du plus urgent au moins urgent.
 const ETATS=['toi','travail','file','repondu','pret','personne','vieux','fini'];
@@ -235,7 +239,7 @@ function norm(c){
   const partie={id:c.id,quand:c.quand,mots:c.mots,statut:c.statut,etat:e,v:c.v,reste:c.reste,qui:c.qui,repondu:c.repondu};
   return {...c,etat:e,cible:c.id,parties:[partie]};
 }
-const cartesD=()=>liste(collD).map(norm);
+const cartesD=()=>liste(collD).map(avecParties).map(norm);
 const cibleDe=c=>c.parties.find(p=>p.id===c.cible)||c.parties[c.parties.length-1];
 const sansPastille=s=>String(s||'').replace(/^[✅📦🟡⛔/\s]+/u,'');
 const pill=e=>`<span class="etat e-${esc(e)}">${e==='travail'?'<span class="point"></span>':''}${esc(LIB[e]||e)}</span>`;
@@ -352,7 +356,8 @@ function carteDemande(c){
 function rendreDemandes(){
   const toutes=cartesD();
   document.querySelectorAll('[data-fd]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.fd===filtreD));
-  if(collD===null)return;
+  // parties/ attendue seulement si une carte n'a plus son tableau (une collection vide peut ne jamais répondre : rien ne bloque avant la migration)
+  if(collD===null||(collP===null&&liste(collD).some(c=>!Array.isArray(c.parties)||!c.parties.length)))return;
   const ord=(a,b)=>rangE(a.etat)-rangE(b.etat)||(Number(b.ordre)||0)-(Number(a.ordre)||0);
   const ouvertes=toutes.filter(c=>c.etat!=='fini'||(brouillonD[cibleDe(c).id]||'').trim()).sort(ord);
   const finies=toutes.filter(c=>c.etat==='fini').sort(ord);
@@ -604,6 +609,8 @@ if(window.claude&&typeof window.claude.use==='function'){
       collO=l;oErreur=false;rendre()},()=>{oErreur=true;rendre()});
     db.collection('demandes').onSnapshot(sn=>{const l=[];for(const x of sn.docs.filter(z=>z.exists)){try{const v=x.data();if(v&&v.id)l.push(v)}catch(e){}}
       collD=l.sort((a,b)=>(Number(b.ordre)||0)-(Number(a.ordre)||0));rendre()},()=>{collD=collD||[];rendre()});
+    db.collection('parties').onSnapshot(sn=>{const m={};for(const x of sn.docs.filter(z=>z.exists)){try{const v=x.data();if(v&&v.id&&v.demande){const{demande,...p}=v;(m[demande]=m[demande]||[]).push(p)}}catch(e){}}
+      for(const k in m)m[k].sort((a,b)=>(Number(a.rang)||0)-(Number(b.rang)||0));collP=m;rendre()},()=>{collP=collP||{};rendre()});
     const deja=new Set();
     // Un document déjà dans la base compte comme « envoyé », partout (page rechargée, autre appareil).
     const vider=col=>db.collection(col).onSnapshot(sn=>{const docs=sn.docs.filter(x=>x.exists);const vus=new Set(docs.map(x=>col+'/'+x.id));vus.forEach(k=>deja.add(k));let ch=false;for(const x of docs){const k=col+'/'+x.id;if(!(k in envois)){let v={};try{v=x.data()||{}}catch(e){}envois[k]=String(v.reponse||v.choix||v.action||(v.retire?'retire':v.fait?'fait':'envoyé'));ch=true}}for(const k of Object.keys(envois))if(k.startsWith(col+'/')&&deja.has(k)&&!vus.has(k)){delete envois[k];deja.delete(k);ch=true}if(ch)rendre()},()=>{});
