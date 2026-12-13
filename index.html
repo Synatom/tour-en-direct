@@ -102,8 +102,8 @@ blockquote{margin:8px 0 0;padding:0 0 0 12px;border-left:3px solid var(--bouton)
 .reste .cmd{background:var(--panel)}
 .cmd code{font:500 14px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .cmd .dit{grid-column:1/-1;font-size:13.5px;color:var(--mute)}
-#arret{margin:6px 0 16px;box-shadow:inset 4px 0 0 var(--rouge),0 1px 2px rgb(0 0 0/.08)}
-#arret p{margin:4px 0 0;font-size:15px;max-width:80ch}
+#arret,#avis{margin:6px 0 16px;box-shadow:inset 4px 0 0 var(--rouge),0 1px 2px rgb(0 0 0/.08)}
+#arret p,#avis p{margin:4px 0 0;font-size:15px;max-width:80ch}
 .porteur{font:600 13px Inter,sans-serif;padding:3px 10px;border-radius:99px;background:var(--bouton);white-space:nowrap}
 .pour{font-size:14px;margin-top:4px;overflow-wrap:anywhere}
 .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -170,6 +170,7 @@ button.vis img{display:block;width:100%;height:auto}
 </div>
 <main>
   <section id="arret" class="carte" role="status" hidden><div class="titre" id="arretTitre"></div><p id="arretTexte"></p></section>
+  <section id="avis" class="carte" role="status" hidden><div class="titre" id="avisTitre"></div><p id="avisTexte"></p></section>
   <section id="secReponses" hidden aria-label="Réponses de la tour"><h2>Réponses de la tour <small id="sousReponses"></small></h2><div class="cartes grille" id="reponses"></div></section>
   <div class="panneau" role="tabpanel" id="p-maintenant" aria-labelledby="o-maintenant" tabindex="0">
     <div class="colonnes">
@@ -474,6 +475,71 @@ function rendreArret(maj,now){
 // Un ouvrier = un document de ouvriers/ (09-12). « ouvriers_coll » absent : l'ancien format, la liste dans l'état.
 let collO=null, oErreur=false;
 const ouvriersDe=d=>d.ouvriers_coll?[...(collO||[])].sort((a,b)=>String(a.code).localeCompare(String(b.code))):liste(d.ouvriers);
+// PAGE-SEMIS (13-12) : tout ce que la page montre est aussi dans semis.json, un fichier publié avec elle (la tour ne le retape pas).
+// La base porte ce qui a changé DEPUIS. La valeur la plus récente gagne : un document de la base écrit avant le semis (« e », l'heure
+// d'écriture) est ignoré. L'état dit sur quel semis il est écrit (« semis ») et ce qui en est sorti (« retires ») ; un état
+// plus récent que le semis et sans cette marque = la base tient tout, le semis ne compte plus. Pas de semis : la base seule.
+/* fondre:debut */
+const COLLS=['ouvriers','demandes','parties'];
+function ouvrirSemis(l){
+  if(!Array.isArray(l)||!l[0]||l[0].semis!==1||!(Number(l[0].quand)>0)||l[0].n!==l.length-1)return null;
+  const s={quand:Number(l[0].quand),marque:String(l[0].marque||''),etat:null};
+  for(const c of COLLS)s[c]=new Map();
+  for(const x of l.slice(1)){
+    if(!x||typeof x.path!=='string'||!x.data||typeof x.data!=='object')return null;
+    const k=x.path.indexOf('/'),c=x.path.slice(0,k),i=x.path.slice(k+1);
+    if(c==='tableau')s.etat=x.data;else if(COLLS.includes(c))s[c].set(i,x.data);
+  }
+  return s.etat?s:null;
+}
+// s : le semis ou null ; e : tableau/etat de la base ou null ; b : {collection: Map(id → document) | null = pas encore lue}
+function fondre(s,e,b){
+  if(!s&&e&&e.semis)return {manque:true};
+  if(!s||(e&&!e.semis&&Number(e.maj)>=s.quand))return {etat:e,ouvriers:b.ouvriers,demandes:b.demandes,parties:b.parties};
+  const retires=new Set(e&&Number(e.semis)===s.quand&&Array.isArray(e.retires)?e.retires:[]);
+  const r={etat:e&&Number(e.maj)>=s.quand?{...s.etat,...e}:s.etat,vieille:!!e&&Number(e.semis)>s.quand};
+  for(const c of COLLS){
+    const m=r[c]=new Map();
+    for(const [i,d] of s[c])if(!retires.has(c+'/'+i))m.set(i,d);
+    for(const [i,d] of b[c]||[])if(d&&Number(d.e)>=s.quand){if(d.id||d.code)m.set(i,d);else m.delete(i)}
+  }
+  return r;
+}
+/* fondre:fin */
+let semis=null, semisLu=false, etatB=null, etatLu=false, lienCoupe=false, essaiSemis=0, relu=0;
+const base={ouvriers:null,demandes:null,parties:null};
+const docsDe=sn=>{const m=new Map();for(const x of sn.docs.filter(z=>z.exists)){try{m.set(x.id,x.data())}catch(e){}}return m};
+async function lireSemis(){
+  essaiSemis=Date.now();
+  try{
+    const r=await Promise.race([fetch('semis.json',{cache:'no-cache'}),new Promise(f=>setTimeout(f,8000,null))]);
+    const s=r&&r.ok?ouvrirSemis(await r.json()):null;
+    if(s&&(!semis||s.quand>semis.quand)){semis=s;document.documentElement.dataset.semis=s.marque}
+  }catch(e){}
+}
+async function relireSemis(voulu){if(Date.now()-essaiSemis<30000&&relu===voulu)return;await lireSemis();relu=voulu;recalcul()}
+function dire(titre,texte){$('avis').hidden=!titre;$('avisTitre').textContent=titre;$('avisTexte').textContent=texte}
+function recalcul(){
+  if(!semisLu)return;
+  const r=fondre(semis,etatB,base);
+  if(r.manque||r.vieille){
+    const v=Number(etatB.semis);
+    if(relu!==v||Date.now()-essaiSemis>=30000){relireSemis(v);if(relu!==v&&r.vieille)dire('','')}
+    if(relu===v||r.manque)r.manque?dire('Les données de la page ne se lisent pas.','Recharge la page. Si ça ne change rien, dis-le à la tour.'):dire('Cette page a une nouvelle version.','Recharge-la : ce qui est ici peut être en retard.');
+    if(r.manque)return;
+  }else dire('','');
+  if(!r.etat){if(etatLu)$('encours').innerHTML='<div class="vide">La tour n\'a encore rien écrit.</div>';return}
+  etat=r.etat;
+  if(r.ouvriers)collO=[...r.ouvriers.values()].filter(v=>v&&v.code);
+  if(r.demandes)collD=[...r.demandes.values()].filter(v=>v&&v.id).sort((a,b)=>(Number(b.ordre)||0)-(Number(a.ordre)||0));
+  if(r.parties){
+    const m={};
+    for(const v of r.parties.values())if(v&&v.id&&v.demande){const{demande,...p}=v;(m[demande]=m[demande]||[]).push(p)}
+    for(const k in m)m[k].sort((a,b)=>(Number(a.rang)||0)-(Number(b.rang)||0));
+    collP=m;
+  }
+  rendre();
+}
 function rendre(){
   if(!etat)return;
   const d=etat, os=ouvriersDe(d), now=Date.now()/1000, oLus=!d.ouvriers_coll||collO!==null;
@@ -488,6 +554,7 @@ function rendre(){
   const qs=liste(d.questions), mt=liste(d.mes_taches), cs=cartesD();
   const fileT=taches.filter(t=>t.statut==='oui'||t.statut==='proposee').sort((a,b)=>(a.rang||99)-(b.rang||99));
   $('chiffres').innerHTML=`<span><b>${fileT.length}</b> en file</span>${sem!=null?`<span>compte : <b>${esc(sem)} %</b> de la semaine</span>`:''}<span class="${age>900?'alerte':''}">tour : ${age>900?'pas de nouvelles depuis '+duree(age):'à jour à '+heure(d.maj)}</span>${fraicheur(d.clics_lus,now)}`;
+  if(lienCoupe)$('chiffres').innerHTML='<span class="alerte">Lien coupé : recharge la page.</span>';
   rendreReponses(d);
   // À toi
   const partsToi=cs.flatMap(c=>c.parties.filter(p=>p.etat==='toi'&&!p.avec).map(p=>[c,p]));
@@ -604,13 +671,10 @@ if(window.claude&&typeof window.claude.use==='function'){
   window.claude.use('db').then(d=>{
     if(!d){$('chiffres').textContent='Connecte-toi à claude.ai pour voir la tour.';return}
     db=d;
-    db.collection('tableau').onSnapshot(sn=>{const x=sn.docs.find(z=>z.id==='etat'&&z.exists);if(x){etat=x.data();rendre()}else{$('encours').innerHTML='<div class="vide">La tour n\'a encore rien écrit.</div>'}},()=>{$('chiffres').innerHTML='<span class="alerte">Lien coupé : recharge la page.</span>'});
-    db.collection('ouvriers').onSnapshot(sn=>{const l=[];for(const x of sn.docs.filter(z=>z.exists)){try{const v=x.data();if(v&&v.code)l.push(v)}catch(e){}}
-      collO=l;oErreur=false;rendre()},()=>{oErreur=true;rendre()});
-    db.collection('demandes').onSnapshot(sn=>{const l=[];for(const x of sn.docs.filter(z=>z.exists)){try{const v=x.data();if(v&&v.id)l.push(v)}catch(e){}}
-      collD=l.sort((a,b)=>(Number(b.ordre)||0)-(Number(a.ordre)||0));rendre()},()=>{collD=collD||[];rendre()});
-    db.collection('parties').onSnapshot(sn=>{const m={};for(const x of sn.docs.filter(z=>z.exists)){try{const v=x.data();if(v&&v.id&&v.demande){const{demande,...p}=v;(m[demande]=m[demande]||[]).push(p)}}catch(e){}}
-      for(const k in m)m[k].sort((a,b)=>(Number(a.rang)||0)-(Number(b.rang)||0));collP=m;rendre()},()=>{collP=collP||{};rendre()});
+    lireSemis().then(()=>{semisLu=true;recalcul()});
+    db.collection('tableau').onSnapshot(sn=>{etatB=docsDe(sn).get('etat')||null;etatLu=true;recalcul()},()=>{lienCoupe=true;$('chiffres').innerHTML='<span class="alerte">Lien coupé : recharge la page.</span>'});
+    db.collection('ouvriers').onSnapshot(sn=>{base.ouvriers=docsDe(sn);oErreur=false;recalcul()},()=>{oErreur=true;recalcul()});
+    for(const c of ['demandes','parties'])db.collection(c).onSnapshot(sn=>{base[c]=docsDe(sn);recalcul()},()=>{base[c]=base[c]||new Map();recalcul()});
     const deja=new Set();
     // Un document déjà dans la base compte comme « envoyé », partout (page rechargée, autre appareil).
     const vider=col=>db.collection(col).onSnapshot(sn=>{const docs=sn.docs.filter(x=>x.exists);const vus=new Set(docs.map(x=>col+'/'+x.id));vus.forEach(k=>deja.add(k));let ch=false;for(const x of docs){const k=col+'/'+x.id;if(!(k in envois)){let v={};try{v=x.data()||{}}catch(e){}envois[k]=String(v.reponse||v.choix||v.action||(v.retire?'retire':v.fait?'fait':'envoyé'));ch=true}}for(const k of Object.keys(envois))if(k.startsWith(col+'/')&&deja.has(k)&&!vus.has(k)){delete envois[k];deja.delete(k);ch=true}if(ch)rendre()},()=>{});
@@ -621,7 +685,7 @@ if(window.claude&&typeof window.claude.use==='function'){
     db.collection('nouvelles').onSnapshot(sn=>{for(const x of sn.docs.filter(z=>z.exists)){try{const v=x.data()||{};if(v.id&&!nouvLocales[v.id])nouvLocales[v.id]={texte:String(v.texte||''),etat:'envoye'}}catch(e){}}rendre()},()=>{});
   });
 }
-setInterval(rendre,15000);
+setInterval(()=>{if(!$('avis').hidden)recalcul();rendre()},15000);
 }
 </script>
 </body>
