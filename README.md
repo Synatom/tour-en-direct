@@ -19,14 +19,17 @@ chaque version de la page, et n'importe quel ordinateur peut la reprendre avec `
   sans accents. Elle ne tourne que sur un ordinateur dont les crochets sont armés : aucune CI ne la relance sur GitHub.
   Avant un envoi, `bash outils/garde-public.sh --historique` relit à la main les fichiers indexés, puis chaque commit
   que `git rev-list --all` atteint (branches, étiquettes, branches distantes, notes, stash) : le contenu de chacun de
-  ses fichiers, son message, les adresses de son auteur et de son committer. Il relit aussi le message et l'adresse
-  de chaque étiquette annotée, et le nom de chaque branche et de chaque étiquette. Il ne relit pas les noms de
-  fichiers, les noms d'auteurs, ni un fichier ou un arbre qu'une étiquette viserait sans passer par un commit.
-  Contournements connus. La garde exclut le chemin `outils/garde-public.sh` de ses recherches de chemins de compte,
-  d'adresses IP ou MAC et d'adresses courriel, dans l'index comme dans chaque commit de l'historique ; ce qui est écrit
-  à ce chemin n'est jugé que sur les mots de la liste. Une adresse noreply permise, quand elle est celle d'un auteur,
-  d'un committer, d'une étiquette ou de `user.email`, n'est pas comparée aux mots de la liste : un nom placé avant son
-  « @ » passe (dans un fichier ou un message, il est refusé).
+  ses fichiers, son message, le nom et l'adresse de son auteur et de son committer. Il relit aussi le message de
+  chaque étiquette annotée, le nom et l'adresse de qui l'a posée, et le nom de chaque branche et de chaque étiquette.
+  Il ne relit pas les noms de fichiers, ni un fichier ou un arbre qu'une étiquette viserait sans passer par un commit.
+  Les identités se jugent comme le texte (mots de la liste, chemins, adresses) : leur nom, et la partie locale de leur
+  adresse, c'est-à-dire ce qui précède le « @ ». Le domaine d'une adresse ne se compare pas aux mots. Au commit, ce
+  sont l'auteur et le committer que `git var` donne : `user.name` et `user.email`, ou ce que `--author`, `-c` ou les
+  variables `GIT_AUTHOR_…` et `GIT_COMMITTER_…` y mettent ; leur adresse doit aussi être une adresse noreply de GitHub.
+  En `--historique`, ce sont l'auteur et le committer de chaque commit, et qui a posé chaque étiquette annotée. La
+  vraie liste peut donc refuser un historique qui passait (un mot de la liste dans un nom d'auteur ou de compte) :
+  après un changement de la liste ou de la garde, `bash outils/garde-public.sh --historique` se relance sur la vraie
+  liste, avant tout envoi.
 - `outils/test-garde-public.sh` : prouve ces refus avec des mots fictifs. Le crochet pre-commit le lance dès qu'un
   fichier de `outils/` change.
 

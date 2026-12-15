@@ -9,20 +9,22 @@
 # graphie d'un nom, avec et sans accents.
 # S'arrête (code 2) quand une entrée manque ou qu'une recherche tombe en panne (hors d'un dépôt git, par exemple).
 #
-#   bash outils/garde-public.sh               fichiers indexés + user.email (crochet pre-commit)
+#   bash outils/garde-public.sh               fichiers indexés, user.email, auteur et committer du commit (crochet
+#     pre-commit)
 #   bash outils/garde-public.sh --message F   message de commit (crochet commit-msg)
 #   bash outils/garde-public.sh --historique  à la main avant un envoi, aucune CI ne le lance (sans liste, il refuse
 #     aussi). Relit les fichiers indexés, puis chaque commit que `git rev-list --all` atteint (branches, étiquettes,
-#     branches distantes, notes, stash) : le contenu de chacun de ses fichiers, son message, les adresses de son
-#     auteur et de son committer ; chaque étiquette annotée : son message, l'adresse de qui l'a posée ; et le nom de
-#     chaque branche et de chaque étiquette. Ne relit pas : les noms de fichiers, les noms d'auteurs, un fichier ou
-#     un arbre qu'une étiquette viserait sans passer par un commit, ni ce qu'aucune référence n'atteint (reflog,
-#     objets perdus), qu'un envoi n'emporte pas.
-# Contournements connus. La garde exclut le chemin outils/garde-public.sh de ses recherches de chemins de compte,
-# d'adresses IP ou MAC et d'adresses courriel, dans l'index comme dans chaque commit de l'historique ; ce qui est écrit
-# à ce chemin n'est jugé que sur les mots de la liste. Une adresse noreply permise, quand elle est celle d'un auteur,
-# d'un committer, d'une étiquette ou de user.email, n'est pas comparée aux mots de la liste : un nom placé avant son
-# « @ » passe (dans un fichier ou un message, il est refusé).
+#     branches distantes, notes, stash) : le contenu de chacun de ses fichiers, son message, le nom et l'adresse de
+#     son auteur et de son committer ; chaque étiquette annotée : son message, le nom et l'adresse de qui l'a posée ;
+#     et le nom de chaque branche et de chaque étiquette. Ne relit pas : les noms de fichiers, un fichier ou un arbre
+#     qu'une étiquette viserait sans passer par un commit, ni ce qu'aucune référence n'atteint (reflog, objets
+#     perdus), qu'un envoi n'emporte pas.
+# Identités : leur nom et la partie locale de leur adresse (ce qui précède le « @ ») se jugent comme le texte (mots
+# de la liste, chemins, adresses) ; le domaine ne se compare pas aux mots. Au commit, ce sont l'auteur et le committer
+# que git var donne (user.name et user.email, ou ce que --author, -c ou GIT_AUTHOR_… / GIT_COMMITTER_… y mettent), et
+# leur adresse doit être une adresse noreply de GitHub. En --historique, ce sont l'auteur et le committer de chaque
+# commit, et qui a posé chaque étiquette annotée. La vraie liste peut donc refuser un historique qui passait : après
+# un changement de la liste ou de la garde, relancer --historique sur la vraie liste.
 set -u
 # Octet par octet : sous une locale UTF-8, le grep BSD saute EN SILENCE toute ligne qui porte un octet invalide
 # (« R\xe9sum\xe9 » faisait passer le nom de la même ligne) et tr s'arrête au milieu de la liste. Seule la recherche
@@ -128,9 +130,9 @@ examiner_fichiers() { # $1 libellé, puis ce que git grep lit : --cached (l'inde
   shift
   # -e : un motif sans -e est le premier mot qui n'est pas une option, et « --cached » placé après lui serait lu
   # comme une révision.
-  chercher "$quoi : chemins" git grep -n --text -E -e "$CHEMIN_IP_MAC" "$@" -- . ':(exclude)outils/garde-public.sh' &&
+  chercher "$quoi : chemins" git grep -n --text -E -e "$CHEMIN_IP_MAC" "$@" -- . &&
     refus "$quoi : chemin de compte, IP privée ou MAC" "$TROUVE"
-  chercher "$quoi : courriels" git grep -n --text -o -E -e "$COURRIEL" "$@" -- . ':(exclude)outils/garde-public.sh' &&
+  chercher "$quoi : courriels" git grep -n --text -o -E -e "$COURRIEL" "$@" -- . &&
     chercher "$quoi : courriels permis" dans "$TROUVE" grep -v -E -e "$PERMISE_APRES_DEUX_POINTS" &&
     refus "$quoi : adresse courriel" "$TROUVE"
   if mots_prets; then
@@ -140,6 +142,21 @@ examiner_fichiers() { # $1 libellé, puis ce que git grep lit : --cached (l'inde
     fi
   fi
   return 0
+}
+
+# L'auteur ou le committer du commit en cours, tel que git var le donne (« Nom <adresse> date fuseau ») : git ôte < >
+# et les retours à la ligne d'un nom et d'une adresse, le premier « < » ouvre donc l'adresse et le « > » suivant la
+# ferme. Le crochet pre-commit reçoit --author en variables : git var le voit.
+examiner_identite() { # $1 GIT_AUTHOR_IDENT ou GIT_COMMITTER_IDENT, $2 libellé (« auteur », « committer »)
+  local adresse
+  chercher "$2 du commit" git var "$1" || arret "git var $1 n'a rien rendu : rien n'est vérifié."
+  adresse="${TROUVE#* <}"
+  adresse="${adresse%%>*}"
+  [[ "$adresse" =~ $NOREPLY_GITHUB ]] ||
+    refus "$2 du commit (adresse publique)" "Dépôt public : son adresse doit être une adresse noreply de GitHub."
+  # Le nom, puis la partie locale de l'adresse : le domaine ne se compare pas aux mots.
+  examiner_texte "$2 du commit" "${TROUVE%% <*}
+${adresse%%@*}"
 }
 
 # Chaque commit que git rev-list --all atteint (branches, étiquettes, branches distantes, notes, stash) : un nom
@@ -163,6 +180,9 @@ examiner_historique() {
   chercher "auteurs de commit" git log --all --format='%ae%n%ce' &&
     chercher "auteurs de commit permis" dans "$TROUVE" grep -v -E -e "^$COURRIEL_PERMIS\$" -e '^$' &&
     refus "auteurs de commit (adresse publique)" "$(dans "$TROUVE" sort -u)"
+  # Leurs noms, et la partie locale de leurs adresses (%al, %cl : avant le « @ »), se jugent comme le texte.
+  chercher "identités de commit" git log --all --format='%an%n%al%n%cn%n%cl'
+  examiner_texte "identités de commit" "$TROUVE"
   # Les noms des branches et des étiquettes partent aussi avec un envoi.
   chercher "noms de référence" git for-each-ref --format='%(refname)'
   examiner_texte "noms de référence" "$TROUVE"
@@ -174,6 +194,8 @@ examiner_historique() {
   chercher "auteurs d'étiquette" git for-each-ref --format='%(taggeremail)' refs/tags &&
     chercher "auteurs d'étiquette permis" dans "$TROUVE" grep -v -E -e "^<$COURRIEL_PERMIS>\$" -e '^$' &&
     refus "auteurs d'étiquette (adresse publique)" "$(dans "$TROUVE" sort -u)"
+  chercher "identités d'étiquette" git for-each-ref --format='%(taggername)%0a%(taggeremail:localpart)' refs/tags
+  examiner_texte "identités d'étiquette" "$TROUVE"
   return 0
 }
 
@@ -196,6 +218,8 @@ case "$MODE" in
     # publique placée devant.
     [[ "$(git config user.email)" =~ $NOREPLY_GITHUB ]] ||
       refus "user.email" "Dépôt public : git config user.email doit être une adresse noreply de GitHub."
+    examiner_identite GIT_AUTHOR_IDENT auteur
+    examiner_identite GIT_COMMITTER_IDENT committer
     ;;
   *)
     echo "Option inconnue : $MODE" >&2
