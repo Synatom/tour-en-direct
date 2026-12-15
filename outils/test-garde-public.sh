@@ -2,8 +2,9 @@
 # test-garde-public.sh : prouve que la garde REFUSE quand la liste locale des mots interdits manque (absente, vide,
 # illisible, binaire, hors UTF-8), qu'une recherche en panne l'arrête au lieu de la faire passer, et qu'elle juge
 # encore les mots quand la liste est là, dans ses trois modes et quelle que soit la locale de l'appelant ; en
-# --historique, dans chaque commit que git rev-list --all atteint, pas seulement l'index et HEAD ; et qu'une adresse
-# courriel n'est permise que si elle l'est tout entière.
+# --historique, dans chaque commit que git rev-list --all atteint, pas seulement l'index et HEAD ; qu'une adresse
+# courriel n'est permise que si elle l'est tout entière ; que la garde n'est pas exemptée d'elle-même ; et que les
+# identités (noms, parties locales des adresses) se jugent comme le texte.
 # Tout se passe dans des dépôts jetables, avec des mots FICTIFS : HOME, TMPDIR et la config git globale sont remplacés,
 # la vraie liste n'est jamais lue.
 #
@@ -37,8 +38,9 @@ PUBLIQUE="$(printf '%s@%s' quidam-fictif exemple.invalid)"
 COMPTE="$(printf '/%s/quidam-fictif' Users)"
 PROLONGEE="$(printf '%s@%s' quidam-fictif users.noreply.github.com.exemple.invalid)" # un domaine permis, prolongé
 FICHIER_PERMIS="$(printf '%s@%s' noreply github.com.txt)" # un nom de fichier qui porte une adresse permise
+NOM_NOREPLY="0+$NOM@users.noreply.github.com" # une adresse permise dont la partie locale porte un mot de la liste
 # Chaque cas compte : un cas sauté (root lit un fichier en 000) ou disparu fait échouer le test.
-ATTENDUS=72
+ATTENDUS=90
 [ -n "${TEST_GARDE_IMBRIQUE:-}" ] && ATTENDUS=$((ATTENDUS - 2)) # le test relancé par le crochet de l'hôte : sans eux
 PASSES=0
 ECHECS=0
@@ -66,6 +68,14 @@ valider() { # $1 dossier, $2 texte de la page, $3 message, $4 courriel de l'aute
 ajoute_puis_retire() { # $1 dossier, $2 texte d'un commit que le suivant retire : HEAD et l'index restent propres
   depot "$1" '<p>Bonjour.</p>'
   valider "$1" "$2" "ajout"
+  valider "$1" '<p>Bonjour.</p>' "retrait"
+}
+
+garde_ajoute_puis_retire() { # $1 dossier, $2 ligne qu'un commit ajoute à la fin de la garde du dépôt et que le
+  depot "$1" '<p>Bonjour.</p>' # suivant retire : HEAD et l'index restent propres
+  printf '%s\n' "$2" >> "$1/outils/garde-public.sh"
+  valider "$1" '<p>Bonjour.</p>' "ajout"
+  cp "$GARDE" "$1/outils/garde-public.sh"
   valider "$1" '<p>Bonjour.</p>' "retrait"
 }
 
@@ -166,6 +176,52 @@ depot "$TMP/permises" "<p>Écrire à $NUMEROTEE, noreply@github.com ou noreply@a
 git -C "$TMP/permises" config user.email "$NUMEROTEE"
 git -C "$TMP/permises" -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q --allow-empty -m "numérotée"
 git -C "$TMP/permises" -c tag.gpgsign=false tag -a -m "version" v1
+# La garde n'est pas exemptée d'elle-même : ce qui est écrit à son chemin se juge comme ailleurs, dans l'index et dans
+# chaque commit de l'historique (la ligne ajoutée suit son « exit », elle n'est jamais lancée).
+depot "$TMP/garde-courriel" '<p>Bonjour.</p>'
+printf '# Écrire à %s.\n' "$PUBLIQUE" >> "$TMP/garde-courriel/outils/garde-public.sh"
+git -C "$TMP/garde-courriel" add -A
+depot "$TMP/garde-compte" '<p>Bonjour.</p>'
+printf '# Voir %s/page.\n' "$COMPTE" >> "$TMP/garde-compte/outils/garde-public.sh"
+git -C "$TMP/garde-compte" add -A
+garde_ajoute_puis_retire "$TMP/garde-courriel-retire" "# Écrire à $PUBLIQUE."
+garde_ajoute_puis_retire "$TMP/garde-compte-retire" "# Voir $COMPTE/page."
+# Les identités se jugent comme le texte : le nom, et la partie locale de l'adresse (avant son « @ »), de l'auteur, du
+# committer et de qui pose une étiquette. Une adresse noreply permise n'y fait pas passer un mot de la liste.
+depot "$TMP/id-nom-auteur" '<p>Bonjour.</p>'
+git -C "$TMP/id-nom-auteur" -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q --allow-empty \
+  -m "autre auteur" --author="$NOM <garde-test@users.noreply.github.com>"
+depot "$TMP/id-local-auteur" '<p>Bonjour.</p>'
+git -C "$TMP/id-local-auteur" -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q --allow-empty \
+  -m "autre auteur" --author="garde-test <$NOM_NOREPLY>"
+depot "$TMP/id-nom-committer" '<p>Bonjour.</p>'
+GIT_COMMITTER_NAME="$NOM" git -C "$TMP/id-nom-committer" -c core.hooksPath=/dev/null -c commit.gpgsign=false \
+  commit -q --allow-empty -m "autre committer"
+depot "$TMP/id-local-committer" '<p>Bonjour.</p>'
+GIT_COMMITTER_EMAIL="$NOM_NOREPLY" git -C "$TMP/id-local-committer" -c core.hooksPath=/dev/null \
+  -c commit.gpgsign=false commit -q --allow-empty -m "autre committer"
+depot "$TMP/id-nom-etiquette" '<p>Bonjour.</p>'
+git -C "$TMP/id-nom-etiquette" -c user.name="$NOM" -c tag.gpgsign=false tag -a -m "version" v1
+depot "$TMP/id-local-etiquette" '<p>Bonjour.</p>'
+git -C "$TMP/id-local-etiquette" -c user.email="$NOM_NOREPLY" -c tag.gpgsign=false tag -a -m "version" v1
+# Au commit : ce que git var donne, user.name et user.email ou ce que --author et GIT_AUTHOR_… / GIT_COMMITTER_… y
+# mettent (le crochet pre-commit les reçoit en variables).
+depot "$TMP/id-user-name" '<p>Bonjour.</p>'
+git -C "$TMP/id-user-name" config user.name "$NOM"
+depot "$TMP/id-user-email" '<p>Bonjour.</p>'
+git -C "$TMP/id-user-email" config user.email "$NOM_NOREPLY"
+# Seule la partie locale d'une adresse se compare aux mots : un mot du seul domaine noreply ne refuse rien. La garde
+# n'est pas indexée dans ce dépôt, parce que son texte porte ce domaine.
+mkdir -p "$TMP/id-domaine/outils"
+cp "$GARDE" "$TMP/id-domaine/outils/garde-public.sh"
+chmod +x "$TMP/id-domaine/outils/garde-public.sh"
+printf '<p>Bonjour.</p>\n' > "$TMP/id-domaine/page.html"
+git -C "$TMP/id-domaine" init -q
+git -C "$TMP/id-domaine" config user.name garde-test
+git -C "$TMP/id-domaine" config user.email garde-test@users.noreply.github.com
+git -C "$TMP/id-domaine" add page.html
+git -C "$TMP/id-domaine" -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q -m "page de test"
+git -C "$TMP/id-domaine" -c tag.gpgsign=false tag -a -m "version" v1
 mkdir -p "$TMP/hors-git/outils" # la garde et une page, sans dépôt git
 cp "$GARDE" "$TMP/hors-git/outils/garde-public.sh"
 printf '<p>Le dossier de %s.</p>\n' "$NOM" > "$TMP/hors-git/page.html"
@@ -191,6 +247,8 @@ LISTE_META="$TMP/liste-meta.txt"
 printf '%s\n%s\n' "$META" "$NOM" > "$LISTE_META"
 LISTE_ACCENT="$TMP/liste-accent.txt"
 printf '%s\n' "$ACCENT" > "$LISTE_ACCENT"
+LISTE_DOMAINE="$TMP/liste-domaine.txt" # un mot qui n'est que dans le domaine des adresses noreply de GitHub
+printf 'users.noreply.github\n' > "$LISTE_DOMAINE"
 LATIN1="$TMP/liste-latin1.txt"
 printf 'Fictif-Latin\351-Kz2\n%s\n' "$NOM" > "$LATIN1"
 NUL="$TMP/liste-nul.txt"
@@ -403,6 +461,59 @@ verifier "adresses permises entières, user.email numérotée : passe" 0 "rien d
   env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/permises/outils/garde-public.sh"
 verifier "--historique, adresses permises entières (fichier, message, auteur, étiquette) : passe" 0 \
   "rien de personnel" env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/permises/outils/garde-public.sh" --historique
+
+# La garde n'est pas exemptée d'elle-même : chemins et adresses écrits à son chemin sont refusés, partout.
+verifier "adresse publique écrite dans outils/garde-public.sh : refus" 1 "fichiers : adresse courriel" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/garde-courriel/outils/garde-public.sh"
+verifier "chemin de compte écrit dans outils/garde-public.sh : refus" 1 "fichiers : chemin de compte" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/garde-compte/outils/garde-public.sh"
+verifier "--historique, adresse publique ajoutée puis retirée de outils/garde-public.sh : refus" 1 \
+  "historique : adresse courriel" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/garde-courriel-retire/outils/garde-public.sh" --historique
+verifier "--historique, chemin de compte ajouté puis retiré de outils/garde-public.sh : refus" 1 \
+  "historique : chemin de compte" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/garde-compte-retire/outils/garde-public.sh" --historique
+
+# Les identités se jugent comme le texte, en --historique : nom et partie locale de l'adresse de l'auteur, du
+# committer et de qui pose une étiquette.
+verifier "--historique, un mot dans le nom d'un auteur : refus" 1 "identités de commit : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/id-nom-auteur/outils/garde-public.sh" --historique
+verifier "--historique, un mot dans la partie locale noreply d'un auteur : refus" 1 \
+  "identités de commit : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/id-local-auteur/outils/garde-public.sh" --historique
+verifier "--historique, un mot dans le nom d'un committer : refus" 1 "identités de commit : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/id-nom-committer/outils/garde-public.sh" --historique
+verifier "--historique, un mot dans la partie locale noreply d'un committer : refus" 1 \
+  "identités de commit : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/id-local-committer/outils/garde-public.sh" --historique
+verifier "--historique, un mot dans le nom de qui pose une étiquette : refus" 1 \
+  "identités d'étiquette : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/id-nom-etiquette/outils/garde-public.sh" --historique
+verifier "--historique, un mot dans la partie locale noreply de qui pose une étiquette : refus" 1 \
+  "identités d'étiquette : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/id-local-etiquette/outils/garde-public.sh" --historique
+
+# Et au commit : l'auteur et le committer que git var donne (user.name, user.email, --author, GIT_AUTHOR_…,
+# GIT_COMMITTER_…), dont l'adresse doit aussi être une adresse noreply de GitHub.
+verifier "user.name porte un mot : refus" 1 "auteur du commit : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/id-user-name/outils/garde-public.sh"
+verifier "user.email noreply dont la partie locale porte un mot : refus" 1 "auteur du commit : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/id-user-email/outils/garde-public.sh"
+verifier "GIT_AUTHOR_NAME (comme --author) porte un mot : refus" 1 "auteur du commit : mot de la liste locale" \
+  env GIT_AUTHOR_NAME="$NOM" TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE"
+verifier "GIT_COMMITTER_EMAIL noreply dont la partie locale porte un mot : refus" 1 \
+  "committer du commit : mot de la liste locale" \
+  env GIT_COMMITTER_EMAIL="$NOM_NOREPLY" TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE"
+verifier "GIT_AUTHOR_EMAIL (comme --author) à adresse publique : refus" 1 "auteur du commit (adresse publique)" \
+  env GIT_AUTHOR_EMAIL="$PUBLIQUE" TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE"
+verifier "GIT_COMMITTER_EMAIL à adresse publique : refus" 1 "committer du commit (adresse publique)" \
+  env GIT_COMMITTER_EMAIL="$PUBLIQUE" TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE"
+
+# Seule la partie locale se compare aux mots : un mot du seul domaine noreply ne refuse ni le commit ni l'historique.
+verifier "un mot du seul domaine noreply (auteur, committer) : passe" 0 "rien de personnel" \
+  env TOUR_MOTS_INTERDITS="$LISTE_DOMAINE" "$TMP/id-domaine/outils/garde-public.sh"
+verifier "--historique, un mot du seul domaine noreply (auteur, committer, étiquette) : passe" 0 "rien de personnel" \
+  env TOUR_MOTS_INTERDITS="$LISTE_DOMAINE" "$TMP/id-domaine/outils/garde-public.sh" --historique
 
 # Lancé par le crochet pre-commit d'un worktree lié, le test n'écrit que dans ses dépôts jetables : un vrai commit
 # dans le worktree d'un dépôt hôte jetable, dont le crochet relance ce test, laisse l'hôte intact.
