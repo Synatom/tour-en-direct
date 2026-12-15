@@ -2,7 +2,8 @@
 # test-garde-public.sh : prouve que la garde REFUSE quand la liste locale des mots interdits manque (absente, vide,
 # illisible, binaire, hors UTF-8), qu'une recherche en panne l'arrête au lieu de la faire passer, et qu'elle juge
 # encore les mots quand la liste est là, dans ses trois modes et quelle que soit la locale de l'appelant ; en
-# --historique, dans chaque commit que git rev-list --all atteint, pas seulement l'index et HEAD.
+# --historique, dans chaque commit que git rev-list --all atteint, pas seulement l'index et HEAD ; et qu'une adresse
+# courriel n'est permise que si elle l'est tout entière.
 # Tout se passe dans des dépôts jetables, avec des mots FICTIFS : HOME, TMPDIR et la config git globale sont remplacés,
 # la vraie liste n'est jamais lue.
 #
@@ -30,11 +31,14 @@ META='Zorba[Fictif(Q9)*+'
 ACCENT='Éloïse-Fictive-Wq3'
 ACCENT_MAJ='ÉLOÏSE-FICTIVE-WQ3'
 PERMISE='quidam-fictif@users.noreply.github.com'
+NUMEROTEE='0+quidam-fictif@users.noreply.github.com' # la forme que GitHub donne : un numéro, un +, le compte
 # Bâtis à l'exécution : écrits en clair, la garde refuserait ce fichier lui-même.
 PUBLIQUE="$(printf '%s@%s' quidam-fictif exemple.invalid)"
 COMPTE="$(printf '/%s/quidam-fictif' Users)"
+PROLONGEE="$(printf '%s@%s' quidam-fictif users.noreply.github.com.exemple.invalid)" # un domaine permis, prolongé
+FICHIER_PERMIS="$(printf '%s@%s' noreply github.com.txt)" # un nom de fichier qui porte une adresse permise
 # Chaque cas compte : un cas sauté (root lit un fichier en 000) ou disparu fait échouer le test.
-ATTENDUS=62
+ATTENDUS=72
 [ -n "${TEST_GARDE_IMBRIQUE:-}" ] && ATTENDUS=$((ATTENDUS - 2)) # le test relancé par le crochet de l'hôte : sans eux
 PASSES=0
 ECHECS=0
@@ -138,6 +142,30 @@ depot "$TMP/binaire-retire" '<p>Bonjour.</p>'
 printf '* binary\n' > "$TMP/binaire-retire/.gitattributes"
 valider "$TMP/binaire-retire" "<p>Le dossier de $NOM.</p>" "ajout"
 valider "$TMP/binaire-retire" '<p>Bonjour.</p>' "retrait"
+# Une adresse permise doit être TOUTE l'adresse trouvée : ni un domaine permis prolongé, ni le nom d'un fichier qui
+# en porte une, ni une user.email qui finit seulement comme une adresse noreply ne font passer une adresse publique.
+depot "$TMP/fichier-permis" '<p>Bonjour.</p>'
+printf '<p>Écrire à %s.</p>\n' "$PUBLIQUE" > "$TMP/fichier-permis/$FICHIER_PERMIS"
+git -C "$TMP/fichier-permis" add -A
+depot "$TMP/prolongee" "<p>Écrire à $PROLONGEE.</p>"
+depot "$TMP/fichier-permis-retire" '<p>Bonjour.</p>'
+printf '<p>Écrire à %s.</p>\n' "$PUBLIQUE" > "$TMP/fichier-permis-retire/$FICHIER_PERMIS"
+valider "$TMP/fichier-permis-retire" '<p>Bonjour.</p>' "ajout"
+rm "$TMP/fichier-permis-retire/$FICHIER_PERMIS"
+valider "$TMP/fichier-permis-retire" '<p>Bonjour.</p>' "retrait"
+depot "$TMP/auteur-prolonge" '<p>Bonjour.</p>'
+git -C "$TMP/auteur-prolonge" -c user.email="$PROLONGEE" -c core.hooksPath=/dev/null -c commit.gpgsign=false \
+  commit -q --allow-empty -m "autre auteur"
+depot "$TMP/etiquette-prolongee" '<p>Bonjour.</p>'
+git -C "$TMP/etiquette-prolongee" -c user.email="$PROLONGEE" -c tag.gpgsign=false tag -a -m "version" v1
+depot "$TMP/email-prolonge" '<p>Bonjour.</p>'
+git -C "$TMP/email-prolonge" config user.email "$PUBLIQUE@users.noreply.github.com"
+# Les adresses permises entières passent partout : fichier, message (Co-Authored-By), auteur, étiquette, user.email.
+depot "$TMP/permises" "<p>Écrire à $NUMEROTEE, noreply@github.com ou noreply@anthropic.com.</p>" \
+  "$(printf 'Page\n\nCo-Authored-By: Quidam Fictif <noreply@anthropic.com>')"
+git -C "$TMP/permises" config user.email "$NUMEROTEE"
+git -C "$TMP/permises" -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q --allow-empty -m "numérotée"
+git -C "$TMP/permises" -c tag.gpgsign=false tag -a -m "version" v1
 mkdir -p "$TMP/hors-git/outils" # la garde et une page, sans dépôt git
 cp "$GARDE" "$TMP/hors-git/outils/garde-public.sh"
 printf '<p>Le dossier de %s.</p>\n' "$NOM" > "$TMP/hors-git/page.html"
@@ -149,6 +177,9 @@ printf 'R\351sum\351 pour %s\n' "$NOM" > "$TMP/msg-latin1" # octets Latin-1 : pa
 printf 'R\351sum\351 dans %s\n' "$COMPTE" > "$TMP/msg-latin1-compte"
 printf 'Corrige la page de %s\n\000\n' "$NOM" > "$TMP/msg-nul"
 printf 'Écrire à %s\n' "$PUBLIQUE" > "$TMP/msg-courriel"
+printf 'Écrire à %s\n' "$PROLONGEE" > "$TMP/msg-prolongee"
+printf 'Corrige la page\n\nVoir %s ou noreply@github.com\nCo-Authored-By: Quidam Fictif <noreply@anthropic.com>\n' \
+  "$NUMEROTEE" > "$TMP/msg-permises"
 
 LISTE="$TMP/liste.txt"
 printf '# noms fictifs\n\n%s\n' "$NOM" > "$LISTE"
@@ -350,6 +381,28 @@ verifier "--message, adresse courriel publique : refus" 1 "message de commit : a
   env TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE" --message "$TMP/msg-courriel"
 verifier "--historique, un auteur à adresse publique : refus" 1 "auteurs de commit" \
   env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/auteur/outils/garde-public.sh" --historique
+
+# Une adresse permise est toute l'adresse trouvée, jamais une partie : chaque filtre des adresses permises.
+verifier "adresse publique dans un fichier dont le nom porte une adresse permise : refus" 1 "fichiers : adresse courriel" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/fichier-permis/outils/garde-public.sh"
+verifier "adresse au domaine noreply de GitHub prolongé, dans un fichier : refus" 1 "fichiers : adresse courriel" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/prolongee/outils/garde-public.sh"
+verifier "--historique, fichier au nom d'adresse permise, ajouté puis retiré : refus" 1 "historique : adresse courriel" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/fichier-permis-retire/outils/garde-public.sh" --historique
+verifier "--message, adresse au domaine noreply de GitHub prolongé : refus" 1 "message de commit : adresse courriel" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE" --message "$TMP/msg-prolongee"
+verifier "--historique, un auteur au domaine noreply de GitHub prolongé : refus" 1 "auteurs de commit" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/auteur-prolonge/outils/garde-public.sh" --historique
+verifier "--historique, une étiquette posée au domaine noreply de GitHub prolongé : refus" 1 "auteurs d'étiquette" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/etiquette-prolongee/outils/garde-public.sh" --historique
+verifier "user.email qui finit en noreply de GitHub sans l'être tout entière : refus" 1 "REFUS (user.email)" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/email-prolonge/outils/garde-public.sh"
+verifier "--message, adresses permises entières (noreply numérotée, GitHub, Anthropic) : passe" 0 "rien de personnel" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE" --message "$TMP/msg-permises"
+verifier "adresses permises entières, user.email numérotée : passe" 0 "rien de personnel" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/permises/outils/garde-public.sh"
+verifier "--historique, adresses permises entières (fichier, message, auteur, étiquette) : passe" 0 \
+  "rien de personnel" env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/permises/outils/garde-public.sh" --historique
 
 # Lancé par le crochet pre-commit d'un worktree lié, le test n'écrit que dans ses dépôts jetables : un vrai commit
 # dans le worktree d'un dépôt hôte jetable, dont le crochet relance ce test, laisse l'hôte intact.
