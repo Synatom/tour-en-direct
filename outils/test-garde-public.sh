@@ -1,7 +1,8 @@
 #!/bin/bash
 # test-garde-public.sh : prouve que la garde REFUSE quand la liste locale des mots interdits manque (absente, vide,
 # illisible, binaire, hors UTF-8), qu'une recherche en panne l'arrête au lieu de la faire passer, et qu'elle juge
-# encore les mots quand la liste est là, dans ses trois modes et quelle que soit la locale de l'appelant.
+# encore les mots quand la liste est là, dans ses trois modes et quelle que soit la locale de l'appelant ; en
+# --historique, dans chaque commit que git rev-list --all atteint, pas seulement l'index et HEAD.
 # Tout se passe dans des dépôts jetables, avec des mots FICTIFS : HOME, TMPDIR et la config git globale sont remplacés,
 # la vraie liste n'est jamais lue.
 #
@@ -19,7 +20,8 @@ VRAI_GREP="$(command -v grep)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/test-garde.XXXXXX")" || exit 2
 trap 'chmod -R u+rwx "$TMP"; rm -rf "$TMP"' EXIT
 export HOME="$TMP/maison" TMPDIR="$TMP" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-unset TOUR_MOTS_INTERDITS
+# Le grep BSD lit GREP_OPTIONS : hérité, il changerait les recherches du test ; un seul cas le pose, exprès.
+unset TOUR_MOTS_INTERDITS GREP_OPTIONS
 mkdir -p "$HOME"
 # Inventés pour ce test, jamais un vrai nom. META porte des métacaractères d'expression régulière, crochet non fermé.
 NOM='Quidam-Fictif-Zq7'
@@ -32,7 +34,7 @@ PERMISE='quidam-fictif@users.noreply.github.com'
 PUBLIQUE="$(printf '%s@%s' quidam-fictif exemple.invalid)"
 COMPTE="$(printf '/%s/quidam-fictif' Users)"
 # Chaque cas compte : un cas sauté (root lit un fichier en 000) ou disparu fait échouer le test.
-ATTENDUS=42
+ATTENDUS=60
 [ -n "${TEST_GARDE_IMBRIQUE:-}" ] && ATTENDUS=$((ATTENDUS - 2)) # le test relancé par le crochet de l'hôte : sans eux
 PASSES=0
 ECHECS=0
@@ -48,6 +50,26 @@ depot() { # $1 dossier, $2 texte de la page, $3 message (facultatif) : un dépô
   git -C "$1" config user.email garde-test@users.noreply.github.com
   git -C "$1" add -A
   git -C "$1" -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q -m "${3:-page de test}"
+}
+
+valider() { # $1 dossier, $2 texte de la page, $3 message, $4 courriel de l'auteur (facultatif) : un commit de plus,
+  printf '%s\n' "$2" > "$1/page.html" # sans crochet
+  git -C "$1" add -A
+  git -C "$1" -c user.email="${4:-garde-test@users.noreply.github.com}" -c core.hooksPath=/dev/null \
+    -c commit.gpgsign=false commit -q --allow-empty -m "$3"
+}
+
+ajoute_puis_retire() { # $1 dossier, $2 texte d'un commit que le suivant retire : HEAD et l'index restent propres
+  depot "$1" '<p>Bonjour.</p>'
+  valider "$1" "$2" "ajout"
+  valider "$1" '<p>Bonjour.</p>' "retrait"
+}
+
+autre_branche() { # $1 dossier, $2 texte de la page, $3 message, $4 courriel (facultatif) : un commit sur la branche
+  depot "$1" '<p>Bonjour.</p>' # « autre » seulement, puis retour sur la branche propre (HEAD et l'index restent propres)
+  git -C "$1" checkout -q -b autre
+  valider "$1" "$2" "$3" "${4:-}"
+  git -C "$1" checkout -q -
 }
 
 verifier() { # $1 libellé, $2 code attendu, $3 texte attendu dans la sortie, puis la commande
@@ -80,6 +102,36 @@ depot "$TMP/permise" "<p>Écrire à $PERMISE.</p>"
 depot "$TMP/auteur" '<p>Bonjour.</p>'
 git -C "$TMP/auteur" -c user.email="$PUBLIQUE" -c core.hooksPath=/dev/null -c commit.gpgsign=false \
   commit -q --allow-empty -m "autre auteur"
+# L'historique entier : ce que git rev-list --all atteint sans être dans l'index ni dans HEAD.
+ajoute_puis_retire "$TMP/retire" "<p>Le dossier de $NOM.</p>"
+ajoute_puis_retire "$TMP/retire-accent" "<p>Le dossier de $ACCENT_MAJ.</p>"
+ajoute_puis_retire "$TMP/retire-compte" "<p>Voir $COMPTE/page.</p>"
+ajoute_puis_retire "$TMP/retire-courriel" "<p>Écrire à $PUBLIQUE.</p>"
+autre_branche "$TMP/branche" "<p>Le dossier de $NOM.</p>" "sur une autre branche"
+autre_branche "$TMP/branche-message" '<p>Bonjour.</p>' "Page de $NOM"
+autre_branche "$TMP/branche-auteur" '<p>Bonjour.</p>' "autre auteur" "$PUBLIQUE"
+autre_branche "$TMP/etiquette" "<p>Le dossier de $NOM.</p>" "sous une étiquette seulement"
+git -C "$TMP/etiquette" tag seule autre
+git -C "$TMP/etiquette" branch -q -D autre
+depot "$TMP/etiquette-message" '<p>Bonjour.</p>'
+git -C "$TMP/etiquette-message" -c tag.gpgsign=false tag -a -m "Version de $NOM" v1
+depot "$TMP/etiquette-auteur" '<p>Bonjour.</p>'
+git -C "$TMP/etiquette-auteur" -c user.email="$PUBLIQUE" -c tag.gpgsign=false tag -a -m "version" v1
+depot "$TMP/note" '<p>Bonjour.</p>'
+git -C "$TMP/note" notes add -m "Note pour $NOM" HEAD
+# Branches, étiquettes légère et annotée, note : sans aucun nom, rien ne doit refuser.
+autre_branche "$TMP/propre-riche" '<p>Au revoir.</p>' "sur une autre branche"
+git -C "$TMP/propre-riche" tag legere autre
+git -C "$TMP/propre-riche" -c tag.gpgsign=false tag -a -m "version propre" v1
+git -C "$TMP/propre-riche" notes add -m "note propre" HEAD
+# Un fichier texte que .gitattributes marque binaire : dans l'index, puis ajouté et retiré de l'historique.
+depot "$TMP/binaire" "<p>Le dossier de $NOM.</p>"
+printf '* binary\n' > "$TMP/binaire/.gitattributes"
+valider "$TMP/binaire" "<p>Le dossier de $NOM.</p>" "attributs"
+depot "$TMP/binaire-retire" '<p>Bonjour.</p>'
+printf '* binary\n' > "$TMP/binaire-retire/.gitattributes"
+valider "$TMP/binaire-retire" "<p>Le dossier de $NOM.</p>" "ajout"
+valider "$TMP/binaire-retire" '<p>Bonjour.</p>' "retrait"
 mkdir -p "$TMP/hors-git/outils" # la garde et une page, sans dépôt git
 cp "$GARDE" "$TMP/hors-git/outils/garde-public.sh"
 printf '<p>Le dossier de %s.</p>\n' "$NOM" > "$TMP/hors-git/page.html"
@@ -106,6 +158,11 @@ LATIN1="$TMP/liste-latin1.txt"
 printf 'Fictif-Latin\351-Kz2\n%s\n' "$NOM" > "$LATIN1"
 NUL="$TMP/liste-nul.txt"
 printf '%s\n\000\n' "$NOM" > "$NUL"
+UTF16="$TMP/liste-utf16.txt" # comme l'enregistre un éditeur en « Unicode » : BOM, puis deux octets par caractère
+{
+  printf '\377\376'
+  printf '%s\n' "$NOM" | iconv -f UTF-8 -t UTF-16LE
+} > "$UTF16"
 VIDE="$TMP/vide.txt"
 : > "$VIDE"
 BLANCHE="$TMP/blanche.txt"
@@ -124,6 +181,18 @@ mkdir -p "$CALE"
 printf '#!/bin/bash\nfor a in "$@"; do [ "$a" = -f ] && { echo "grep : panne simulée" >&2; exit 2; }; done\nexec %q "$@"\n' \
   "$VRAI_GREP" > "$CALE/grep"
 chmod +x "$CALE/grep"
+# Un grep, puis un git, qui vident la liste des mots de la garde (son fichier temporaire, dans CE dossier seulement)
+# avant de lancer le vrai : la liste disparaît après avoir été lue, comme sous un ménage du dossier temporaire.
+VIDE_GREP="$TMP/cale-vide-grep"
+VIDE_GIT="$TMP/cale-vide-git"
+mkdir -p "$VIDE_GREP" "$VIDE_GIT"
+# shellcheck disable=SC2016 # "$f" et "$@" sont pour le script écrit, pas pour ce printf
+printf '#!/bin/bash\nfor f in %q/garde-mots.*; do [ -f "$f" ] && : > "$f"; done\nexec %q "$@"\n' \
+  "$TMP" "$VRAI_GREP" > "$VIDE_GREP/grep"
+# shellcheck disable=SC2016
+printf '#!/bin/bash\nfor f in %q/garde-mots.*; do [ -f "$f" ] && : > "$f"; done\nexec %q "$@"\n' \
+  "$TMP" "$(command -v git)" > "$VIDE_GIT/git"
+chmod +x "$VIDE_GREP/grep" "$VIDE_GIT/git"
 G_PROPRE="$PROPRE/outils/garde-public.sh"
 G_SALE="$SALE/outils/garde-public.sh"
 
@@ -139,7 +208,9 @@ else
   verifier "liste illisible : refus" 1 "$FERMEE" env TOUR_MOTS_INTERDITS="$FERMEE" "$G_PROPRE"
 fi
 verifier "liste qui est un dossier : refus" 1 "$DOSSIER" env TOUR_MOTS_INTERDITS="$DOSSIER" "$G_PROPRE"
-verifier "liste avec un octet nul (UTF-16, binaire) : refus" 1 "$NUL" env TOUR_MOTS_INTERDITS="$NUL" "$G_PROPRE"
+verifier "liste avec un octet nul (binaire) : refus" 1 "$NUL" env TOUR_MOTS_INTERDITS="$NUL" "$G_PROPRE"
+verifier "liste en UTF-16 (BOM, deux octets par caractère) : refus" 1 "$UTF16" \
+  env TOUR_MOTS_INTERDITS="$UTF16" "$G_PROPRE"
 verifier "liste en octets Latin-1 (pas UTF-8), appelant en UTF-8 : refus" 1 "$LATIN1" \
   env LC_ALL=C.UTF-8 TOUR_MOTS_INTERDITS="$LATIN1" "$G_PROPRE"
 verifier "--message, liste absente : refus" 1 "$ABSENTE" \
@@ -162,6 +233,44 @@ verifier "--historique, liste présente, un nom dans un fichier : refus" 1 "fich
 verifier "--historique, un nom dans un message de commit seulement : refus" 1 \
   "messages de commit : mot de la liste locale" \
   env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/nom-dans-message/outils/garde-public.sh" --historique
+
+# --historique relit chaque commit que git rev-list --all atteint (branches, étiquettes, notes), même absent de
+# l'index et de HEAD : un nom retiré avant d'entrer dans la liste partirait encore avec un envoi.
+verifier "--historique, branches, étiquettes et note sans aucun nom : passe" 0 "rien de personnel" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/propre-riche/outils/garde-public.sh" --historique
+verifier "--historique, un nom ajouté puis retiré avant d'entrer dans la liste : refus" 1 \
+  "historique : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/retire/outils/garde-public.sh" --historique
+verifier "--historique, un nom sur une autre branche seulement : refus" 1 "historique : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/branche/outils/garde-public.sh" --historique
+verifier "--historique, un nom dans un commit qu'une étiquette seule atteint : refus" 1 \
+  "historique : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/etiquette/outils/garde-public.sh" --historique
+verifier "--historique, un nom dans une note git : refus" 1 "historique : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/note/outils/garde-public.sh" --historique
+verifier "--historique, appelant sans locale, majuscules accentuées retirées : refus" 1 \
+  "historique : mot de la liste locale" \
+  env LC_ALL=C TOUR_MOTS_INTERDITS="$LISTE_ACCENT" "$TMP/retire-accent/outils/garde-public.sh" --historique
+verifier "--historique, un chemin de compte ajouté puis retiré : refus" 1 "historique : chemin de compte" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/retire-compte/outils/garde-public.sh" --historique
+verifier "--historique, une adresse courriel publique ajoutée puis retirée : refus" 1 "historique : adresse courriel" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/retire-courriel/outils/garde-public.sh" --historique
+verifier "--historique, un nom dans le message d'un commit d'une autre branche : refus" 1 \
+  "messages de commit : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/branche-message/outils/garde-public.sh" --historique
+verifier "--historique, un auteur à adresse publique sur une autre branche : refus" 1 "auteurs de commit" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/branche-auteur/outils/garde-public.sh" --historique
+verifier "--historique, un nom dans le message d'une étiquette annotée : refus" 1 \
+  "messages d'étiquette : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/etiquette-message/outils/garde-public.sh" --historique
+verifier "--historique, une étiquette posée par une adresse publique : refus" 1 "auteurs d'étiquette" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/etiquette-auteur/outils/garde-public.sh" --historique
+
+# Un fichier texte que .gitattributes marque binaire se lit quand même : -I le sautait.
+verifier "un nom dans un fichier marqué binaire (.gitattributes) : refus" 1 "fichiers : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/binaire/outils/garde-public.sh"
+verifier "--historique, un nom retiré d'un fichier marqué binaire : refus" 1 "historique : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/binaire-retire/outils/garde-public.sh" --historique
 
 # Les fins de ligne de la liste : CRLF (Windows) et CR seul (ancien Mac) donnent les mêmes mots.
 verifier "liste en CRLF, un nom dans un fichier : refus" 1 "fichiers : mot de la liste locale" \
@@ -211,6 +320,14 @@ verifier "--historique hors d'un dépôt git : arrêt (code 2)" 2 "a échoué" \
   env GIT_CEILING_DIRECTORIES="$TMP" TOUR_MOTS_INTERDITS="$LISTE" "$TMP/hors-git/outils/garde-public.sh" --historique
 verifier "--message, grep en panne sur la liste : arrêt (code 2)" 2 "a échoué" \
   env PATH="$CALE:$PATH" TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE" --message "$TMP/msg-sale"
+verifier "--message, liste des mots vidée en cours de route : arrêt (code 2)" 2 "vidée" \
+  env PATH="$VIDE_GREP:$PATH" TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE" --message "$TMP/msg-sale"
+verifier "fichiers, liste des mots vidée en cours de route : arrêt (code 2)" 2 "vidée" \
+  env PATH="$VIDE_GIT:$PATH" TOUR_MOTS_INTERDITS="$LISTE" "$G_SALE"
+# Le grep BSD lit GREP_OPTIONS : -x hérité ne trouverait un nom que seul sur sa ligne.
+verifier "--message, GREP_OPTIONS=-x hérité de l'appelant, un nom : refus" 1 \
+  "message de commit : mot de la liste locale" \
+  env GREP_OPTIONS=-x TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE" --message "$TMP/msg-sale"
 
 # Les autres recherches jugent comme avant : chemins de compte, courriels, auteurs.
 verifier "chemin de compte dans un fichier : refus" 1 "fichiers : chemin de compte" \
