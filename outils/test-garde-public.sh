@@ -59,6 +59,8 @@ printf 'Corrige la page de %s\n' "$NOM" > "$TMP/msg-sale"
 
 LISTE="$TMP/liste.txt"
 printf '# noms fictifs\n\n%s\n' "$NOM" > "$LISTE"
+CRLF="$TMP/liste-crlf.txt"
+printf '# noms fictifs\r\n%s\r\n' "$NOM" > "$CRLF"
 VIDE="$TMP/vide.txt"
 : > "$VIDE"
 BLANCHE="$TMP/blanche.txt"
@@ -99,6 +101,18 @@ verifier "--message, liste présente, un nom : refus" 1 "mot de la liste locale"
   env TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE" --message "$TMP/msg-sale"
 verifier "--historique, liste présente, aucun nom : passe" 0 "rien de personnel" \
   env TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE" --historique
+verifier "--historique, liste présente, un nom dans un fichier : refus" 1 "mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$G_SALE" --historique
+verifier "liste en CRLF, un nom dans un fichier : refus" 1 "mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$CRLF" "$G_SALE"
+verifier "--message, liste en CRLF, un nom : refus" 1 "mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$CRLF" "$G_PROPRE" --message "$TMP/msg-sale"
+
+# Une autre entrée qui manque ne fait pas passer la garde non plus.
+verifier "--message sur un fichier absent : arrêt (code 2)" 2 "fichier lisible" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE" --message "$TMP/msg-absent"
+verifier "fichier temporaire impossible (TMPDIR inutilisable) : arrêt clair (code 2)" 2 "fichier temporaire" \
+  env TOUR_MOTS_INTERDITS="$LISTE" TMPDIR="$TMP/inexistant" "$G_PROPRE"
 
 # Lancé par le crochet pre-commit d'un worktree lié, le test n'écrit que dans ses dépôts jetables : un vrai commit
 # dans le worktree d'un dépôt hôte jetable, dont le crochet relance ce test, laisse l'hôte intact.
