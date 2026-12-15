@@ -11,20 +11,33 @@
 #
 #   bash outils/garde-public.sh               fichiers indexés, user.email, auteur et committer du commit (crochet
 #     pre-commit)
-#   bash outils/garde-public.sh --message F   message de commit (crochet commit-msg)
+#   bash outils/garde-public.sh --message F   message de commit, sans ses lignes qui commencent par « # » (crochet
+#     commit-msg)
 #   bash outils/garde-public.sh --historique  à la main avant un envoi, aucune CI ne le lance (sans liste, il refuse
 #     aussi). Relit les fichiers indexés, puis chaque commit que `git rev-list --all` atteint (branches, étiquettes,
 #     branches distantes, notes, stash) : le contenu de chacun de ses fichiers, son message, le nom et l'adresse de
-#     son auteur et de son committer ; chaque étiquette annotée : son message, le nom et l'adresse de qui l'a posée ;
-#     et le nom de chaque branche et de chaque étiquette. Ne relit pas : les noms de fichiers, un fichier ou un arbre
-#     qu'une étiquette viserait sans passer par un commit, ni ce qu'aucune référence n'atteint (reflog, objets
-#     perdus), qu'un envoi n'emporte pas.
+#     son auteur et de son committer. Puis chaque étiquette annotée que `git rev-list --all --objects` atteint, même
+#     posée sur une autre étiquette ou rangée hors de refs/tags : son nom, son message, le nom et l'adresse de qui
+#     l'a posée. Et le nom de chaque référence. Chaque objet se lit tel qu'il est écrit (un git replace ne le cache
+#     pas), les noms et les messages en UTF-8 (quel que soit i18n.logOutputEncoding).
+#     Ne relit pas :
+#     - les noms de fichiers ;
+#     - un fichier ou un arbre qu'une étiquette viserait sans passer par un commit ;
+#     - la signature d'une étiquette ;
+#     - les en-têtes d'un commit autres que l'auteur et le committer : mergetag, la copie d'une étiquette signée
+#       qu'une fusion embarque (son message, le nom et l'adresse de qui l'a posée), ou un en-tête ajouté à la main ;
+#     - ce qu'aucune référence n'atteint (reflog, objets perdus), qu'un envoi n'emporte pas.
+# Seul git commit lance les crochets. Cherry-pick, revert, rebase, am et merge (mesuré sans conflit, en avance rapide
+# ou non) font entrer des commits sans passer par pre-commit : ni leurs fichiers ni leurs identités ne sont relus.
+# git tag, git notes et git stash ne lancent aucun des deux crochets. Et git garde parfois dans le message les lignes
+# « # » que commit-msg saute (mesuré : message donné par -m ou -F, ou core.commentChar changé). Tout cela, seul
+# --historique le relit.
 # Identités : leur nom et la partie locale de leur adresse (ce qui précède le « @ ») se jugent comme le texte (mots
 # de la liste, chemins, adresses) ; le domaine ne se compare pas aux mots. Au commit, ce sont l'auteur et le committer
 # que git var donne (user.name et user.email, ou ce que --author, -c ou GIT_AUTHOR_… / GIT_COMMITTER_… y mettent), et
 # leur adresse doit être une adresse noreply de GitHub. En --historique, ce sont l'auteur et le committer de chaque
-# commit, et qui a posé chaque étiquette annotée. La vraie liste peut donc refuser un historique qui passait : après
-# un changement de la liste ou de la garde, relancer --historique sur la vraie liste.
+# commit, et qui a posé chaque étiquette annotée relue. La vraie liste peut donc refuser un historique qui passait :
+# après un changement de la liste ou de la garde, relancer --historique sur la vraie liste.
 set -u
 # Octet par octet : sous une locale UTF-8, le grep BSD saute EN SILENCE toute ligne qui porte un octet invalide
 # (« R\xe9sum\xe9 » faisait passer le nom de la même ligne) et tr s'arrête au milieu de la liste. Seule la recherche
@@ -34,6 +47,9 @@ UTF8=C.UTF-8
 # Le grep BSD lit GREP_OPTIONS : hérité de l'appelant (-x, -v…), il changerait chaque recherche (-x : un nom dans une
 # phrase passait).
 unset GREP_OPTIONS
+# Un objet remplacé (git replace) se lisait à la place du vrai : un commit qui porte un nom passait pour son
+# remplaçant propre, alors qu'un envoi emporte le vrai. Chaque objet se lit tel qu'il est écrit.
+export GIT_NO_REPLACE_OBJECTS=1
 cd "$(dirname "$0")/.." || exit 2
 MODE="${1:-}"
 LISTE="${TOUR_MOTS_INTERDITS:-$HOME/.config/tour-en-direct/mots-interdits.txt}"
@@ -44,6 +60,9 @@ COURRIEL='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
 # une adresse permise (git grep -o écrit « fichier:ligne:adresse »), faisaient passer une adresse publique.
 COURRIEL_PERMIS='(noreply@anthropic\.com|[A-Za-z0-9._%+-]+@users\.noreply\.github\.com|noreply@github\.com)'
 NOREPLY_GITHUB='^[A-Za-z0-9._%+-]+@users\.noreply\.github\.com$'
+ADRESSE_PERMISE="^$COURRIEL_PERMIS\$"
+# Les lignes où git fait commencer une signature (OpenPGP, X.509, SSH).
+SIGNATURE='^-----BEGIN (PGP SIGNATURE|PGP MESSAGE|SIGNED MESSAGE|SSH SIGNATURE)-----'
 TROUVE=""
 LISTE_LUE=0
 echec=0
@@ -173,30 +192,64 @@ examiner_historique() {
     examiner_fichiers "historique" "${commits[@]:i:500}"
     i=$((i + 500))
   done
-  chercher "messages de commit" git log --all --format='%B'
+  # git log réencode noms et messages dans l'i18n.logOutputEncoding de l'appelant : en ISO-8859-1, un nom accentué
+  # n'était plus celui de la liste, en UTF-8. Toujours en UTF-8 ici.
+  chercher "messages de commit" git -c i18n.logOutputEncoding=UTF-8 log --all --format='%B'
   examiner_texte "messages de commit" "$TROUVE"
   # Une adresse par ligne, seule : permise si la ligne entière l'est. Sans aucun commit, git log --all ne rend rien :
   # sa ligne vide n'est pas un refus.
-  chercher "auteurs de commit" git log --all --format='%ae%n%ce' &&
+  chercher "auteurs de commit" git -c i18n.logOutputEncoding=UTF-8 log --all --format='%ae%n%ce' &&
     chercher "auteurs de commit permis" dans "$TROUVE" grep -v -E -e "^$COURRIEL_PERMIS\$" -e '^$' &&
     refus "auteurs de commit (adresse publique)" "$(dans "$TROUVE" sort -u)"
   # Leurs noms, et la partie locale de leurs adresses (%al, %cl : avant le « @ »), se jugent comme le texte.
-  chercher "identités de commit" git log --all --format='%an%n%al%n%cn%n%cl'
+  chercher "identités de commit" git -c i18n.logOutputEncoding=UTF-8 log --all --format='%an%n%al%n%cn%n%cl'
   examiner_texte "identités de commit" "$TROUVE"
   # Les noms des branches et des étiquettes partent aussi avec un envoi.
   chercher "noms de référence" git for-each-ref --format='%(refname)'
   examiner_texte "noms de référence" "$TROUVE"
-  # Une étiquette annotée porte son propre message et l'adresse de qui l'a posée : un envoi --tags les publie. Sujet
-  # et corps seulement : la signature est du base64, où un mot court se trouverait par hasard. %(taggeremail) écrit
-  # l'adresse entre < >, seule sur sa ligne. Une étiquette légère n'a pas d'adresse : sa ligne vide n'est pas un refus.
-  chercher "messages d'étiquette" git for-each-ref --format='%(contents:subject)%0a%(contents:body)' refs/tags
-  examiner_texte "messages d'étiquette" "$TROUVE"
-  chercher "auteurs d'étiquette" git for-each-ref --format='%(taggeremail)' refs/tags &&
-    chercher "auteurs d'étiquette permis" dans "$TROUVE" grep -v -E -e "^<$COURRIEL_PERMIS>\$" -e '^$' &&
-    refus "auteurs d'étiquette (adresse publique)" "$(dans "$TROUVE" sort -u)"
-  chercher "identités d'étiquette" git for-each-ref --format='%(taggername)%0a%(taggeremail:localpart)' refs/tags
-  examiner_texte "identités d'étiquette" "$TROUVE"
+  examiner_etiquettes
   return 0
+}
+
+# Chaque étiquette annotée que git rev-list --all --objects atteint : posée sur un commit ou sur une autre étiquette
+# (imbriquée), rangée sous refs/tags ou ailleurs. Un envoi (--tags, --mirror, ou l'étiquette qui la vise) publie son
+# nom, son message, le nom et l'adresse de qui l'a posée ; for-each-ref ne lisait que l'étiquette qu'une référence de
+# refs/tags vise. Elle se lit telle qu'elle est écrite (git cat-file), sans sa signature : du base64, où un mot court
+# se trouverait par hasard. Comme pour git, la signature commence à la dernière ligne de SIGNATURE.
+examiner_etiquettes() {
+  local sha ligne qui adresse noms="" messages="" identites=""
+  chercher "objets atteints" git rev-list --all --objects --no-object-names
+  [ -n "$TROUVE" ] || return 0 # aucun objet : ni commit ni étiquette
+  chercher "types des objets" dans "$TROUVE" git cat-file --batch-check='%(objecttype) %(objectname)'
+  chercher "étiquettes annotées" dans "$TROUVE" sed -n 's/^tag //p'
+  for sha in $TROUVE; do
+    chercher "étiquette $sha" git cat-file tag "$sha"
+    qui=""
+    # L'en-tête finit à la première ligne vide : le nom de l'étiquette, puis qui l'a posée (« Nom <adresse> date »).
+    while IFS= read -r ligne && [ -n "$ligne" ]; do
+      case "$ligne" in
+        "tag "*) noms="$noms${ligne#tag }"$'\n' ;;
+        "tagger "*) qui="${ligne#tagger }" ;;
+      esac
+    done <<< "$TROUVE"
+    # shellcheck disable=SC2016 # $0 est le champ d'awk, pas une variable du shell
+    chercher "message de l'étiquette $sha" dans "$TROUVE" awk -v signature="$SIGNATURE" '
+      corps { ligne[++n] = $0; if ($0 ~ signature) fin = n }
+      !corps && $0 == "" { corps = 1 }
+      END { if (!fin) fin = n + 1; for (i = 1; i < fin; i++) print ligne[i] }'
+    messages="$messages$TROUVE"$'\n'
+    # Comme pour git var, git ôte < > d'un nom : le premier « < » ouvre l'adresse. Sans ligne « tagger », il n'y a
+    # pas d'identité à juger.
+    if [ -n "$qui" ]; then
+      adresse="${qui#* <}"
+      adresse="${adresse%%>*}"
+      [[ "$adresse" =~ $ADRESSE_PERMISE ]] || refus "auteurs d'étiquette (adresse publique)" "$adresse"
+      identites="$identites${qui%% <*}"$'\n'"${adresse%%@*}"$'\n'
+    fi
+  done
+  examiner_texte "noms d'étiquette" "$noms"
+  examiner_texte "messages d'étiquette" "$messages"
+  examiner_texte "identités d'étiquette" "$identites"
 }
 
 case "$MODE" in
