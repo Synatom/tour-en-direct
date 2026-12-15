@@ -1,3 +1,8 @@
 #!/bin/bash
 # Refuse le commit si un fichier indexé contient une donnée personnelle (dépôt public).
-exec bash "$(git rev-parse --show-toplevel)/outils/garde-public.sh"
+# Si un fichier de outils/ change, le test de la garde passe d'abord : une garde qui ne refuse plus ne se commite pas.
+racine="$(git rev-parse --show-toplevel)"
+if git diff --cached --name-only -- outils/ | grep -q .; then
+  bash "$racine/outils/test-garde-public.sh" || exit 1
+fi
+exec bash "$racine/outils/garde-public.sh"
