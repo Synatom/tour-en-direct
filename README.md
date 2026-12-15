@@ -17,11 +17,15 @@ chaque version de la page, et n'importe quel ordinateur peut la reprendre avec `
   dans `~/.config/tour-en-direct/mots-interdits.txt`, en texte UTF-8. Sans cette liste (absente, vide, illisible ou
   binaire), elle refuse tout. La casse ne compte pas, les accents oui : la liste porte chaque graphie d'un nom, avec et
   sans accents. Elle ne tourne que sur un ordinateur dont les crochets sont armés : aucune CI ne la relance sur GitHub.
-  Seul `git commit` lance ces crochets. Cherry-pick, revert, rebase, am et merge (mesuré sans conflit, en avance
-  rapide ou non) font entrer des commits sans passer par pre-commit : ni leurs fichiers ni leurs identités ne sont
-  relus. `git tag`, `git notes` et `git stash` ne lancent aucun des deux crochets. Le crochet commit-msg saute les
-  lignes du message qui commencent par « # », et git les garde parfois dans le commit (mesuré : message donné par
-  `-m` ou `-F`, ou `core.commentChar` changé). Tout cela, seul `--historique` le relit.
+  Ces crochets tournent avec `git commit` : pre-commit, puis commit-msg. `git merge`, quand il crée une fusion, ne
+  lance que commit-msg : le message de la fusion est relu, ni ses fichiers ni ses identités. Cherry-pick (même avec
+  `-e`), revert, rebase (sauf `reword`), am et merge en avance rapide n'en lancent aucun des deux : ni les fichiers,
+  ni les identités, ni les messages des commits qu'ils font entrer ne sont relus (mesuré sans conflit).
+  `--no-verify`, avec `git commit` ou `git merge`, saute les deux crochets. `git tag`, `git notes` et `git stash`
+  n'en lancent aucun. Le crochet commit-msg saute les lignes du message qui commencent par « # », et git les garde
+  parfois dans le commit (mesuré : message donné par `-m` ou `-F`, ou `core.commentChar` changé). Il ne reconnaît
+  pas non plus un nom accentué d'un message écrit en Latin-1, que git convertit ensuite en UTF-8. Tout cela, seul
+  `--historique` le relit.
   Avant un envoi, `bash outils/garde-public.sh --historique` relit à la main les fichiers indexés, puis chaque commit
   que `git rev-list --all` atteint (branches, étiquettes, branches distantes, notes, stash) : le contenu de chacun de
   ses fichiers, son message, le nom et l'adresse de son auteur et de son committer. Il relit aussi chaque étiquette
@@ -30,10 +34,17 @@ chaque version de la page, et n'importe quel ordinateur peut la reprendre avec `
   référence. Il lit chaque objet tel qu'il est écrit (un `git replace` ne le cache pas), et les noms et les messages
   en UTF-8, quel que soit `i18n.logOutputEncoding`. Il ne relit pas :
   - les noms de fichiers ;
-  - un fichier ou un arbre qu'une étiquette viserait sans passer par un commit ;
+  - un fichier ou un arbre qu'une étiquette ou une référence viserait sans passer par un commit : posé par
+    `git update-ref refs/autre/x <blob>` (hors de `refs/heads`, où git le refuse), il part avec `git push --mirror`
+    ou avec l'envoi de cette référence (mesuré) ;
   - la signature d'une étiquette ;
   - les en-têtes d'un commit autres que l'auteur et le committer : `mergetag`, la copie d'une étiquette signée
     qu'une fusion embarque (son message, le nom et l'adresse de qui l'a posée), ou un en-tête ajouté à la main ;
+  - une étiquette mal formée, écrite par `git hash-object --literally` (`git mktag` la refuse, `git fsck` la laisse
+    passer : mesuré) : un en-tête ajouté après « tagger », ou une ligne `\r` à la place de la ligne vide qui ouvre
+    le message, cache ce que porte cet en-tête ou tout le message ;
+  - un nom accentué écrit dans un autre encodage que l'UTF-8, dans un fichier ou dans le message d'une étiquette
+    (`git tag` ne le convertit pas) : lu octet par octet, il n'est plus le mot de la liste ;
   - ce qu'aucune référence n'atteint (reflog, objets perdus), qu'un envoi n'emporte pas.
 
   Les identités se jugent comme le texte (mots de la liste, chemins, adresses) : leur nom, et la partie locale de leur
