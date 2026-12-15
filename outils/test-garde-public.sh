@@ -3,8 +3,10 @@
 # illisible, binaire, hors UTF-8), qu'une recherche en panne l'arrête au lieu de la faire passer, et qu'elle juge
 # encore les mots quand la liste est là, dans ses trois modes et quelle que soit la locale de l'appelant ; en
 # --historique, dans chaque commit que git rev-list --all atteint, pas seulement l'index et HEAD ; qu'une adresse
-# courriel n'est permise que si elle l'est tout entière ; que la garde n'est pas exemptée d'elle-même ; et que les
-# identités (noms, parties locales des adresses) se jugent comme le texte.
+# courriel n'est permise que si elle l'est tout entière ; que la garde n'est pas exemptée d'elle-même ; que les
+# identités (noms, parties locales des adresses) se jugent comme le texte ; et que ni le réglage d'encodage de
+# l'appelant, ni une étiquette imbriquée ou rangée hors de refs/tags, ni un objet remplacé (git replace) ne cachent
+# un nom à --historique.
 # Tout se passe dans des dépôts jetables, avec des mots FICTIFS : HOME, TMPDIR et la config git globale sont remplacés,
 # la vraie liste n'est jamais lue.
 #
@@ -40,7 +42,7 @@ PROLONGEE="$(printf '%s@%s' quidam-fictif users.noreply.github.com.exemple.inval
 FICHIER_PERMIS="$(printf '%s@%s' noreply github.com.txt)" # un nom de fichier qui porte une adresse permise
 NOM_NOREPLY="0+$NOM@users.noreply.github.com" # une adresse permise dont la partie locale porte un mot de la liste
 # Chaque cas compte : un cas sauté (root lit un fichier en 000) ou disparu fait échouer le test.
-ATTENDUS=90
+ATTENDUS=103
 [ -n "${TEST_GARDE_IMBRIQUE:-}" ] && ATTENDUS=$((ATTENDUS - 2)) # le test relancé par le crochet de l'hôte : sans eux
 PASSES=0
 ECHECS=0
@@ -85,6 +87,11 @@ autre_branche() { # $1 dossier, $2 texte de la page, $3 message, $4 courriel (fa
   valider "$1" "$2" "$3" "${4:-}"
   git -C "$1" checkout -q -
 }
+
+etiquette_brute() { # $1 dossier, $2 nom, $3 message, signature comprise : une étiquette sur HEAD, écrite telle quelle
+  git -C "$1" update-ref "refs/tags/$2" "$(printf 'object %s\ntype commit\ntag %s\ntagger %s 1700000000 +0000\n\n%s\n' \
+    "$(git -C "$1" rev-parse HEAD)" "$2" 'garde-test <garde-test@users.noreply.github.com>' "$3" | git -C "$1" mktag)"
+} # (git mktag : aucune clé de signature n'est nécessaire)
 
 verifier() { # $1 libellé, $2 code attendu, $3 texte attendu dans la sortie, puis la commande
   local libelle="$1" attendu="$2" texte="$3" sortie code vu
@@ -222,6 +229,37 @@ git -C "$TMP/id-domaine" config user.email garde-test@users.noreply.github.com
 git -C "$TMP/id-domaine" add page.html
 git -C "$TMP/id-domaine" -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q -m "page de test"
 git -C "$TMP/id-domaine" -c tag.gpgsign=false tag -a -m "version" v1
+# Le réglage d'encodage de l'appelant : git log réencode noms et messages dans i18n.logOutputEncoding (en ISO-8859-1,
+# un nom accentué n'est plus de l'UTF-8, celui de la liste).
+depot "$TMP/encodage" '<p>Bonjour.</p>'
+git -C "$TMP/encodage" -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q --allow-empty \
+  -m "Page de $ACCENT" --author="$ACCENT <garde-test@users.noreply.github.com>"
+git -C "$TMP/encodage" config i18n.logOutputEncoding ISO-8859-1
+# Chaque étiquette annotée qu'un envoi emporte : posée sur une autre étiquette (l'intérieure n'a plus de référence),
+# puis rangée hors de refs/tags. Chacune porte un nom dans son message et chez qui l'a posée, et une adresse publique.
+depot "$TMP/etiquette-imbriquee" '<p>Bonjour.</p>'
+git -C "$TMP/etiquette-imbriquee" -c user.name="$NOM" -c user.email="$PUBLIQUE" -c tag.gpgsign=false \
+  tag -a -m "Version de $NOM" "dossier-$NOM"
+git -C "$TMP/etiquette-imbriquee" -c tag.gpgsign=false -c advice.nestedTag=false tag -a -m "version" v1 "dossier-$NOM"
+git -C "$TMP/etiquette-imbriquee" update-ref -d "refs/tags/dossier-$NOM"
+depot "$TMP/etiquette-hors-tags" '<p>Bonjour.</p>'
+git -C "$TMP/etiquette-hors-tags" -c user.name="$NOM" -c user.email="$PUBLIQUE" -c tag.gpgsign=false \
+  tag -a -m "Version de $NOM" v9
+git -C "$TMP/etiquette-hors-tags" update-ref refs/autre/v9 refs/tags/v9
+git -C "$TMP/etiquette-hors-tags" update-ref -d refs/tags/v9
+# Un commit qui porte un nom, remplacé (git replace) par un commit propre : un envoi emporte le vrai.
+depot "$TMP/remplace" '<p>Bonjour.</p>'
+valider "$TMP/remplace" "<p>Le dossier de $NOM.</p>" "Page de $NOM"
+valider "$TMP/remplace" '<p>Bonjour.</p>' "retrait"
+git -C "$TMP/remplace" replace HEAD~1 "$(git -C "$TMP/remplace" commit-tree -p HEAD~2 -m "propre" 'HEAD~2^{tree}')"
+# La signature d'une étiquette, du base64, ne se compare pas aux mots ; comme pour git, elle commence à la dernière
+# ligne « -----BEGIN … ».
+SIGNATURE='-----BEGIN PGP SIGNATURE-----'
+depot "$TMP/signature" '<p>Bonjour.</p>'
+etiquette_brute "$TMP/signature" v1 "$(printf 'version\n%s\n\n%s\n-----END PGP SIGNATURE-----' "$SIGNATURE" "$NOM")"
+depot "$TMP/signature-double" '<p>Bonjour.</p>'
+etiquette_brute "$TMP/signature-double" v1 \
+  "$(printf 'version\n%s\nPage de %s\n%s\n\nAAAA\n-----END PGP SIGNATURE-----' "$SIGNATURE" "$NOM" "$SIGNATURE")"
 mkdir -p "$TMP/hors-git/outils" # la garde et une page, sans dépôt git
 cp "$GARDE" "$TMP/hors-git/outils/garde-public.sh"
 printf '<p>Le dossier de %s.</p>\n' "$NOM" > "$TMP/hors-git/page.html"
@@ -514,6 +552,51 @@ verifier "un mot du seul domaine noreply (auteur, committer) : passe" 0 "rien de
   env TOUR_MOTS_INTERDITS="$LISTE_DOMAINE" "$TMP/id-domaine/outils/garde-public.sh"
 verifier "--historique, un mot du seul domaine noreply (auteur, committer, étiquette) : passe" 0 "rien de personnel" \
   env TOUR_MOTS_INTERDITS="$LISTE_DOMAINE" "$TMP/id-domaine/outils/garde-public.sh" --historique
+
+# Le réglage d'encodage de l'appelant ne cache pas un nom accentué : noms et messages se lisent en UTF-8.
+verifier "--historique, i18n.logOutputEncoding en ISO-8859-1, un nom accentué chez l'auteur : refus" 1 \
+  "identités de commit : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE_ACCENT" "$TMP/encodage/outils/garde-public.sh" --historique
+verifier "--historique, i18n.logOutputEncoding en ISO-8859-1, un nom accentué dans un message : refus" 1 \
+  "messages de commit : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE_ACCENT" "$TMP/encodage/outils/garde-public.sh" --historique
+
+# Chaque étiquette annotée qu'un envoi emporte se lit : posée sur une autre étiquette, ou rangée hors de refs/tags.
+verifier "--historique, un nom dans le message d'une étiquette imbriquée : refus" 1 \
+  "messages d'étiquette : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/etiquette-imbriquee/outils/garde-public.sh" --historique
+verifier "--historique, un nom chez qui a posé une étiquette imbriquée : refus" 1 \
+  "identités d'étiquette : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/etiquette-imbriquee/outils/garde-public.sh" --historique
+verifier "--historique, une étiquette imbriquée posée par une adresse publique : refus" 1 "auteurs d'étiquette" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/etiquette-imbriquee/outils/garde-public.sh" --historique
+verifier "--historique, un nom dans le nom d'une étiquette imbriquée : refus" 1 \
+  "noms d'étiquette : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/etiquette-imbriquee/outils/garde-public.sh" --historique
+verifier "--historique, un nom dans le message d'une étiquette hors de refs/tags : refus" 1 \
+  "messages d'étiquette : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/etiquette-hors-tags/outils/garde-public.sh" --historique
+verifier "--historique, un nom chez qui a posé une étiquette hors de refs/tags : refus" 1 \
+  "identités d'étiquette : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/etiquette-hors-tags/outils/garde-public.sh" --historique
+verifier "--historique, une étiquette hors de refs/tags posée par une adresse publique : refus" 1 \
+  "auteurs d'étiquette" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/etiquette-hors-tags/outils/garde-public.sh" --historique
+
+# Un objet remplacé (git replace) se lit tel qu'il est écrit : c'est lui qu'un envoi emporte.
+verifier "--historique, un nom dans un commit remplacé par un commit propre : refus" 1 \
+  "historique : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/remplace/outils/garde-public.sh" --historique
+verifier "--historique, un nom dans le message d'un commit remplacé : refus" 1 \
+  "messages de commit : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/remplace/outils/garde-public.sh" --historique
+
+# La signature d'une étiquette ne se compare pas aux mots ; ce qui précède sa dernière ligne « -----BEGIN … », si.
+verifier "--historique, un nom dans la seule signature d'une étiquette : passe" 0 "rien de personnel" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/signature/outils/garde-public.sh" --historique
+verifier "--historique, un nom avant la dernière ligne de signature d'une étiquette : refus" 1 \
+  "messages d'étiquette : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/signature-double/outils/garde-public.sh" --historique
 
 # Lancé par le crochet pre-commit d'un worktree lié, le test n'écrit que dans ses dépôts jetables : un vrai commit
 # dans le worktree d'un dépôt hôte jetable, dont le crochet relance ce test, laisse l'hôte intact.
