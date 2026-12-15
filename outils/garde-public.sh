@@ -10,14 +10,22 @@
 #
 #   bash outils/garde-public.sh               fichiers indexés + user.email (crochet pre-commit)
 #   bash outils/garde-public.sh --message F   message de commit (crochet commit-msg)
-#   bash outils/garde-public.sh --historique  fichiers + tous les messages et auteurs : à la main avant un envoi,
-#                                             aucune CI ne le lance (sans liste, il refuse aussi)
+#   bash outils/garde-public.sh --historique  à la main avant un envoi, aucune CI ne le lance (sans liste, il refuse
+#     aussi). Relit les fichiers indexés, puis chaque commit que `git rev-list --all` atteint (branches, étiquettes,
+#     branches distantes, notes, stash) : le contenu de chacun de ses fichiers, son message, les adresses de son
+#     auteur et de son committer ; chaque étiquette annotée : son message, l'adresse de qui l'a posée ; et le nom de
+#     chaque branche et de chaque étiquette. Ne relit pas : les noms de fichiers, les noms d'auteurs, un fichier ou
+#     un arbre qu'une étiquette viserait sans passer par un commit, ni ce qu'aucune référence n'atteint (reflog,
+#     objets perdus), qu'un envoi n'emporte pas.
 set -u
 # Octet par octet : sous une locale UTF-8, le grep BSD saute EN SILENCE toute ligne qui porte un octet invalide
 # (« R\xe9sum\xe9 » faisait passer le nom de la même ligne) et tr s'arrête au milieu de la liste. Seule la recherche
 # des mots est refaite en UTF-8, pour replier la casse des lettres accentuées (« É » et « é »).
 export LC_ALL=C
 UTF8=C.UTF-8
+# Le grep BSD lit GREP_OPTIONS : hérité de l'appelant (-x, -v…), il changerait chaque recherche (-x : un nom dans une
+# phrase passait).
+unset GREP_OPTIONS
 cd "$(dirname "$0")/.." || exit 2
 MODE="${1:-}"
 LISTE="${TOUR_MOTS_INTERDITS:-$HOME/.config/tour-en-direct/mots-interdits.txt}"
@@ -25,6 +33,7 @@ CHEMIN_IP_MAC='/Users/[A-Za-z0-9._-]+|(^|[^0-9.])(10\.[0-9]{1,3}|172\.(1[6-9]|2[
 COURRIEL='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
 COURRIEL_PERMIS='noreply@anthropic\.com|users\.noreply\.github\.com|noreply@github\.com'
 TROUVE=""
+LISTE_LUE=0
 echec=0
 
 arret() {
@@ -61,6 +70,7 @@ if [ -f "$LISTE" ] && [ -r "$LISTE" ] && iconv -f UTF-8 -t UTF-8 < "$LISTE" > /d
   liste="$(tr '\r' '\n' < "$LISTE")" || arret "lecture impossible de la liste $LISTE."
   if chercher "mots de la liste" dans "$liste" grep -v -e '^[[:space:]]*$' -e '^[[:space:]]*#'; then
     printf '%s\n' "$TROUVE" > "$MOTS" || arret "écriture impossible dans $MOTS."
+    [ -s "$MOTS" ] && LISTE_LUE=1
   fi
 fi
 
@@ -71,8 +81,15 @@ refus() {
 }
 
 # Sans un seul mot à chercher, la garde ne verrait aucun nom de client : elle refuse au lieu de passer.
-[ -s "$MOTS" ] || refus "liste locale des mots interdits" "Absente, vide, illisible, binaire ou hors UTF-8 : $LISTE
+[ "$LISTE_LUE" = 1 ] || refus "liste locale des mots interdits" "Absente, vide, illisible, binaire ou hors UTF-8 : $LISTE
 Mets-y un mot par ligne (noms de personnes et de clients), en texte UTF-8, hors du dépôt, ou donne son chemin dans TOUR_MOTS_INTERDITS."
+
+# Vrai quand les mots sont à chercher (la liste a été lue ; sinon le refus est déjà dit). Vidée depuis (un ménage du
+# dossier temporaire), grep n'y trouverait plus rien et git grep -f trouverait tout : la garde s'arrête.
+mots_prets() {
+  [ "$LISTE_LUE" = 1 ] || return 1
+  [ -s "$MOTS" ] || arret "la liste des mots ($MOTS) s'est vidée en cours de route : rien n'est vérifié, la garde refuse."
+}
 
 # Les mots se cherchent deux fois : octet par octet, puis en UTF-8 pour la casse des lettres accentuées.
 examiner_texte() { # $1 libellé, $2 texte
@@ -80,7 +97,7 @@ examiner_texte() { # $1 libellé, $2 texte
   chercher "$1 : courriels" dans "$2" grep -n -o -E "$COURRIEL" &&
     chercher "$1 : courriels permis" dans "$TROUVE" grep -v -E "$COURRIEL_PERMIS" &&
     refus "$1 : adresse courriel" "$TROUVE"
-  if [ -s "$MOTS" ]; then
+  if mots_prets; then
     if chercher "$1 : mots" dans "$2" grep -n -i -F -f "$MOTS" ||
       chercher "$1 : mots, en UTF-8" dans "$2" env LC_ALL="$UTF8" grep -n -i -F -f "$MOTS"; then
       refus "$1 : mot de la liste locale" "$TROUVE"
@@ -89,18 +106,59 @@ examiner_texte() { # $1 libellé, $2 texte
   return 0
 }
 
-examiner_fichiers() {
-  chercher "fichiers : chemins" git grep --cached -n -I -E "$CHEMIN_IP_MAC" -- . ':(exclude)outils/garde-public.sh' &&
-    refus "fichiers : chemin de compte, IP privée ou MAC" "$TROUVE"
-  chercher "fichiers : courriels" git grep --cached -n -I -o -E "$COURRIEL" -- . ':(exclude)outils/garde-public.sh' &&
-    chercher "fichiers : courriels permis" dans "$TROUVE" grep -v -E "$COURRIEL_PERMIS" &&
-    refus "fichiers : adresse courriel" "$TROUVE"
-  if [ -s "$MOTS" ]; then
-    if chercher "fichiers : mots" git grep --cached -n -I -i -F -f "$MOTS" -- . ||
-      chercher "fichiers : mots, en UTF-8" env LC_ALL="$UTF8" git grep --cached -n -I -i -F -f "$MOTS" -- .; then
-      refus "fichiers : mot de la liste locale" "$TROUVE"
+# --text : un fichier texte que .gitattributes marque binaire se lit aussi (-I le sautait). Une image, si une entre un
+# jour, se lit donc octet par octet : un mot court peut s'y trouver par hasard, un refus à relire plutôt qu'un nom
+# qui passe.
+examiner_fichiers() { # $1 libellé, puis ce que git grep lit : --cached (l'index) ou des commits
+  local quoi="$1"
+  shift
+  # -e : un motif sans -e est le premier mot qui n'est pas une option, et « --cached » placé après lui serait lu
+  # comme une révision.
+  chercher "$quoi : chemins" git grep -n --text -E -e "$CHEMIN_IP_MAC" "$@" -- . ':(exclude)outils/garde-public.sh' &&
+    refus "$quoi : chemin de compte, IP privée ou MAC" "$TROUVE"
+  chercher "$quoi : courriels" git grep -n --text -o -E -e "$COURRIEL" "$@" -- . ':(exclude)outils/garde-public.sh' &&
+    chercher "$quoi : courriels permis" dans "$TROUVE" grep -v -E "$COURRIEL_PERMIS" &&
+    refus "$quoi : adresse courriel" "$TROUVE"
+  if mots_prets; then
+    if chercher "$quoi : mots" git grep -n --text -i -F -f "$MOTS" "$@" -- . ||
+      chercher "$quoi : mots, en UTF-8" env LC_ALL="$UTF8" git grep -n --text -i -F -f "$MOTS" "$@" -- .; then
+      refus "$quoi : mot de la liste locale" "$TROUVE"
     fi
   fi
+  return 0
+}
+
+# Chaque commit que git rev-list --all atteint (branches, étiquettes, branches distantes, notes, stash) : un nom
+# retiré depuis, ou posé sur une autre branche, partirait encore avec un envoi. Par lots de 500 commits (20 Ko
+# d'empreintes) : une ligne de commande a une taille maximale.
+examiner_historique() {
+  local commits i n
+  chercher "historique : commits" git rev-list --all || arret "git rev-list --all a répondu 1 : rien n'est vérifié."
+  # shellcheck disable=SC2206 # des empreintes hexadécimales, une par ligne : ni espace ni joker
+  commits=($TROUVE)
+  n=${#commits[@]}
+  i=0
+  while [ "$i" -lt "$n" ]; do
+    examiner_fichiers "historique" "${commits[@]:i:500}"
+    i=$((i + 500))
+  done
+  chercher "messages de commit" git log --all --format='%B'
+  examiner_texte "messages de commit" "$TROUVE"
+  # Sans aucun commit, git log --all ne rend rien : sa ligne vide n'est pas un refus.
+  chercher "auteurs de commit" git log --all --format='%ae%n%ce' &&
+    chercher "auteurs de commit permis" dans "$TROUVE" grep -v -E -e "$COURRIEL_PERMIS" -e '^$' &&
+    refus "auteurs de commit (adresse publique)" "$(dans "$TROUVE" sort -u)"
+  # Les noms des branches et des étiquettes partent aussi avec un envoi.
+  chercher "noms de référence" git for-each-ref --format='%(refname)'
+  examiner_texte "noms de référence" "$TROUVE"
+  # Une étiquette annotée porte son propre message et l'adresse de qui l'a posée : un envoi --tags les publie. Sujet
+  # et corps seulement : la signature est du base64, où un mot court se trouverait par hasard. Une étiquette légère
+  # n'a pas d'adresse : sa ligne vide n'est pas un refus.
+  chercher "messages d'étiquette" git for-each-ref --format='%(contents:subject)%0a%(contents:body)' refs/tags
+  examiner_texte "messages d'étiquette" "$TROUVE"
+  chercher "auteurs d'étiquette" git for-each-ref --format='%(taggeremail)' refs/tags &&
+    chercher "auteurs d'étiquette permis" dans "$TROUVE" grep -v -E -e "$COURRIEL_PERMIS" -e '^$' &&
+    refus "auteurs d'étiquette (adresse publique)" "$(dans "$TROUVE" sort -u)"
   return 0
 }
 
@@ -114,15 +172,11 @@ case "$MODE" in
     examiner_texte "message de commit" "$TROUVE"
     ;;
   --historique)
-    examiner_fichiers
-    chercher "messages de commit" git log --format='%B'
-    examiner_texte "messages de commit" "$TROUVE"
-    chercher "auteurs de commit" git log --format='%ae%n%ce' &&
-      chercher "auteurs de commit permis" dans "$TROUVE" grep -v -E "$COURRIEL_PERMIS" &&
-      refus "auteurs de commit (adresse publique)" "$(dans "$TROUVE" sort -u)"
+    examiner_fichiers "fichiers" --cached
+    examiner_historique
     ;;
   "")
-    examiner_fichiers
+    examiner_fichiers "fichiers" --cached
     case "$(git config user.email)" in
       *@users.noreply.github.com) ;;
       *) refus "user.email" "Dépôt public : git config user.email doit être une adresse noreply de GitHub." ;;

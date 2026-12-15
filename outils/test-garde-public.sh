@@ -34,7 +34,7 @@ PERMISE='quidam-fictif@users.noreply.github.com'
 PUBLIQUE="$(printf '%s@%s' quidam-fictif exemple.invalid)"
 COMPTE="$(printf '/%s/quidam-fictif' Users)"
 # Chaque cas compte : un cas sauté (root lit un fichier en 000) ou disparu fait échouer le test.
-ATTENDUS=60
+ATTENDUS=62
 [ -n "${TEST_GARDE_IMBRIQUE:-}" ] && ATTENDUS=$((ATTENDUS - 2)) # le test relancé par le crochet de l'hôte : sans eux
 PASSES=0
 ECHECS=0
@@ -124,6 +124,12 @@ autre_branche "$TMP/propre-riche" '<p>Au revoir.</p>' "sur une autre branche"
 git -C "$TMP/propre-riche" tag legere autre
 git -C "$TMP/propre-riche" -c tag.gpgsign=false tag -a -m "version propre" v1
 git -C "$TMP/propre-riche" notes add -m "note propre" HEAD
+autre_branche "$TMP/nom-de-branche" '<p>Bonjour.</p>' "branche propre"
+git -C "$TMP/nom-de-branche" branch -q -m autre "dossier-$NOM"
+mkdir -p "$TMP/sans-commit/outils" # un dépôt neuf, sans aucun commit
+cp "$GARDE" "$TMP/sans-commit/outils/garde-public.sh"
+chmod +x "$TMP/sans-commit/outils/garde-public.sh"
+git -C "$TMP/sans-commit" init -q
 # Un fichier texte que .gitattributes marque binaire : dans l'index, puis ajouté et retiré de l'historique.
 depot "$TMP/binaire" "<p>Le dossier de $NOM.</p>"
 printf '* binary\n' > "$TMP/binaire/.gitattributes"
@@ -265,6 +271,10 @@ verifier "--historique, un nom dans le message d'une étiquette annotée : refus
   env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/etiquette-message/outils/garde-public.sh" --historique
 verifier "--historique, une étiquette posée par une adresse publique : refus" 1 "auteurs d'étiquette" \
   env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/etiquette-auteur/outils/garde-public.sh" --historique
+verifier "--historique, un nom dans le nom d'une branche : refus" 1 "noms de référence : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/nom-de-branche/outils/garde-public.sh" --historique
+verifier "--historique, dépôt sans aucun commit : passe" 0 "rien de personnel" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$TMP/sans-commit/outils/garde-public.sh" --historique
 
 # Un fichier texte que .gitattributes marque binaire se lit quand même : -I le sautait.
 verifier "un nom dans un fichier marqué binaire (.gitattributes) : refus" 1 "fichiers : mot de la liste locale" \
