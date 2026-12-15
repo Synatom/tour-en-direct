@@ -2,7 +2,8 @@
 # garde-public.sh : ce dépôt est PUBLIC, tout ce qui y entre est lisible par n'importe qui.
 # Refuse (code 1) : un chemin de compte, une adresse courriel, une adresse IP privée ou Tailscale,
 # une adresse MAC, et les mots de la liste locale (noms, nom du réseau Wi-Fi, nom de la machine).
-# Cette liste vit HORS du dépôt : ~/.config/optimisation-mac/mots-interdits.txt, un mot par ligne.
+# Cette liste vit HORS du dépôt : ~/.config/tour-en-direct/mots-interdits.txt (ou le chemin dans TOUR_MOTS_INTERDITS),
+# un mot par ligne. Absente, vide ou illisible : la garde refuse, elle ne passe jamais sans elle.
 #
 #   bash outils/garde-public.sh               fichiers indexés + user.email (crochet pre-commit)
 #   bash outils/garde-public.sh --message F   message de commit (crochet commit-msg)
@@ -16,7 +17,7 @@ COURRIEL='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
 COURRIEL_PERMIS='noreply@anthropic\.com|users\.noreply\.github\.com|noreply@github\.com'
 MOTS="$(mktemp -t garde-mots)"
 trap 'rm -f "$MOTS"' EXIT
-[ -f "$LISTE" ] && grep -v -e '^[[:space:]]*$' -e '^[[:space:]]*#' "$LISTE" > "$MOTS"
+[ -f "$LISTE" ] && [ -r "$LISTE" ] && grep -v -e '^[[:space:]]*$' -e '^[[:space:]]*#' "$LISTE" > "$MOTS"
 echec=0
 
 refus() {
@@ -24,6 +25,10 @@ refus() {
   printf '%s\n' "$2" | sed 's/^/  /'
   echec=1
 }
+
+# Sans un seul mot à chercher, la garde ne verrait aucun nom de client : elle refuse au lieu de passer.
+[ -s "$MOTS" ] || refus "liste locale des mots interdits" "Absente, vide ou illisible : $LISTE
+Mets-y un mot par ligne (noms de personnes et de clients), hors du dépôt, ou donne son chemin dans TOUR_MOTS_INTERDITS."
 
 examiner_texte() { # $1 libellé, $2 texte
   local r
