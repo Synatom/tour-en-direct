@@ -22,9 +22,11 @@ chaque version de la page, et n'importe quel ordinateur peut la reprendre avec `
   ses fichiers, son message, les adresses de son auteur et de son committer. Il relit aussi le message et l'adresse
   de chaque étiquette annotée, et le nom de chaque branche et de chaque étiquette. Il ne relit pas les noms de
   fichiers, les noms d'auteurs, ni un fichier ou un arbre qu'une étiquette viserait sans passer par un commit.
-  Contournement connu : la garde exclut le chemin `outils/garde-public.sh` de ses recherches de chemins de compte,
+  Contournements connus. La garde exclut le chemin `outils/garde-public.sh` de ses recherches de chemins de compte,
   d'adresses IP ou MAC et d'adresses courriel, dans l'index comme dans chaque commit de l'historique ; ce qui est écrit
-  à ce chemin n'est jugé que sur les mots de la liste.
+  à ce chemin n'est jugé que sur les mots de la liste. Une adresse noreply permise, quand elle est celle d'un auteur,
+  d'un committer, d'une étiquette ou de `user.email`, n'est pas comparée aux mots de la liste : un nom placé avant son
+  « @ » passe (dans un fichier ou un message, il est refusé).
 - `outils/test-garde-public.sh` : prouve ces refus avec des mots fictifs. Le crochet pre-commit le lance dès qu'un
   fichier de `outils/` change.
 

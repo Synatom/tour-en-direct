@@ -18,9 +18,11 @@
 #     chaque branche et de chaque étiquette. Ne relit pas : les noms de fichiers, les noms d'auteurs, un fichier ou
 #     un arbre qu'une étiquette viserait sans passer par un commit, ni ce qu'aucune référence n'atteint (reflog,
 #     objets perdus), qu'un envoi n'emporte pas.
-# Contournement connu : la garde exclut le chemin outils/garde-public.sh de ses recherches de chemins de compte,
+# Contournements connus. La garde exclut le chemin outils/garde-public.sh de ses recherches de chemins de compte,
 # d'adresses IP ou MAC et d'adresses courriel, dans l'index comme dans chaque commit de l'historique ; ce qui est écrit
-# à ce chemin n'est jugé que sur les mots de la liste.
+# à ce chemin n'est jugé que sur les mots de la liste. Une adresse noreply permise, quand elle est celle d'un auteur,
+# d'un committer, d'une étiquette ou de user.email, n'est pas comparée aux mots de la liste : un nom placé avant son
+# « @ » passe (dans un fichier ou un message, il est refusé).
 set -u
 # Octet par octet : sous une locale UTF-8, le grep BSD saute EN SILENCE toute ligne qui porte un octet invalide
 # (« R\xe9sum\xe9 » faisait passer le nom de la même ligne) et tr s'arrête au milieu de la liste. Seule la recherche
