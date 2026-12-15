@@ -275,7 +275,7 @@ cat > "$TMP/editeur" << 'FIN'
 { printf '%s\n' "${EDITEUR_TEXTE-}"; cat "$1"; } > "$1.neuf" && mv "$1.neuf" "$1"
 FIN
 chmod +x "$TMP/editeur"
-depot_message() { # $1 dossier, puis des réglages « clé valeur » : le crochet commit-msg, l'éditeur, un fichier non suivi
+depot_message() { # $1 dossier, puis des réglages « clé valeur » : crochet commit-msg, éditeur, fichier non suivi
   local d="$1"
   shift
   depot "$d" '<p>Bonjour.</p>'

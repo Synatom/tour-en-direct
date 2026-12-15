@@ -11,8 +11,11 @@
 #
 #   bash outils/garde-public.sh               fichiers indexés, user.email, auteur et committer du commit (crochet
 #     pre-commit)
-#   bash outils/garde-public.sh --message F   message de commit, sans ses lignes qui commencent par « # » (crochet
-#     commit-msg)
+#   bash outils/garde-public.sh --commit-msg F
+#     (crochet commit-msg) le message tel que git l'enregistrera : ses lignes de commentaire n'en sont ôtées que
+#     quand git les ôte (plus bas)
+#   bash outils/garde-public.sh --message F   à la main, un message à donner par -m ou -F : toutes ses lignes,
+#     « # » comprises, comme git les garde alors
 #   bash outils/garde-public.sh --historique  à la main avant un envoi, aucune CI ne le lance (sans liste, il refuse
 #     aussi). Relit les fichiers indexés, puis chaque commit que `git rev-list --all` atteint (branches, étiquettes,
 #     branches distantes, notes, stash) : le contenu de chacun de ses fichiers, son message, le nom et l'adresse de
@@ -38,10 +41,17 @@
 # que commit-msg : le message de la fusion est relu, ni ses fichiers ni ses identités. Cherry-pick (même avec -e),
 # revert, rebase (sauf reword), am et merge en avance rapide n'en lancent aucun des deux : ni les fichiers, ni les
 # identités, ni les messages des commits qu'ils font entrer ne sont relus (mesuré sans conflit). --no-verify, avec
-# git commit ou git merge, saute les deux crochets. git tag, git notes et git stash n'en lancent aucun. Git garde
-# parfois dans le message les lignes « # » que commit-msg saute (mesuré : message donné par -m ou -F, ou
-# core.commentChar changé), et commit-msg ne reconnaît pas un nom accentué d'un message écrit en Latin-1, que git
-# convertit ensuite en UTF-8. Tout cela, seul --historique le relit.
+# git commit ou git merge, saute les deux crochets. git tag, git notes et git stash n'en lancent aucun.
+# commit-msg relit le message tel que git l'enregistrera (mesuré). Sans éditeur (-m, -F, git merge -m), git en garde
+# les lignes « # » : il les relit. Avec un éditeur, il n'ôte que les lignes qui commencent par core.commentChar (ou
+# core.commentString), comme git. Il suit aussi commit.cleanup : strip les ôte même sans éditeur, verbatim et
+# whitespace les gardent, scissors, avec un éditeur, garde les lignes « # » et coupe à la ligne des ciseaux. Avec
+# « auto », git choisit le caractère sans le dire au crochet : commit-msg relit alors tout, le modèle de l'éditeur
+# compris, où un nom de fichier peut faire refuser. Avec -v, il relit aussi le diff que git met sous les ciseaux : un
+# nom qu'un commit retire d'un fichier y fait refuser. Il ne voit pas --cleanup donné sur la ligne de commande : avec un
+# éditeur, --cleanup=verbatim, whitespace ou scissors fait garder à git des lignes de commentaire que commit-msg ôte
+# (une ligne tapée, ou le modèle et ses noms de fichiers). Il ne reconnaît pas non plus un nom accentué d'un message
+# écrit en Latin-1, que git convertit ensuite en UTF-8. Tout cela, seul --historique le relit.
 # Identités : leur nom et la partie locale de leur adresse (ce qui précède le « @ ») se jugent comme le texte (mots
 # de la liste, chemins, adresses) ; le domaine ne se compare pas aux mots. Au commit, ce sont l'auteur et le committer
 # que git var donne (user.name et user.email, ou ce que --author, -c ou GIT_AUTHOR_… / GIT_COMMITTER_… y mettent), et
@@ -262,13 +272,54 @@ examiner_etiquettes() {
   examiner_texte "identités d'étiquette" "$identites"
 }
 
+# Le message que git enregistrera, depuis le fichier que reçoit le crochet commit-msg. Git n'en ôte les lignes de
+# commentaire qu'avec le nettoyage strip, qui est celui par défaut quand un éditeur s'ouvre (sinon git exporte
+# GIT_EDITOR=: au crochet), ou coupe à la ligne des ciseaux avec scissors et un éditeur ; sinon (-m, -F, verbatim,
+# whitespace), il garde tout. Le caractère de commentaire, git stripspace le lit comme git commit ; avec « auto », git
+# le choisit sans le dire au crochet, qui garde alors tout.
+message_enregistre() { # $1 fichier ; le message va dans TROUVE
+  local message nettoyage
+  # -a : un octet nul ferait rendre « Binary file … matches » au lieu du message.
+  chercher "message de commit" grep -a '' "$1"
+  message="$TROUVE"
+  chercher "réglage commit.cleanup" git config --get commit.cleanup
+  nettoyage="$TROUVE"
+  if [ "${GIT_EDITOR-}" = : ]; then
+    [ "$nettoyage" = scissors ] && nettoyage="whitespace"
+  elif [ -z "$nettoyage" ] || [ "$nettoyage" = default ]; then
+    nettoyage="strip"
+  fi
+  if [ "$nettoyage" = strip ] || [ "$nettoyage" = scissors ]; then
+    # La dernière valeur lue l'emporte, comme dans git.
+    chercher "réglage core.commentChar" git config --get-regexp '^core\.comment(char|string)$'
+    TROUVE="$(dans "$TROUVE" tail -n 1)"
+    case "${TROUVE#* }" in [Aa][Uu][Tt][Oo]) nettoyage="auto" ;; esac
+  fi
+  case "$nettoyage" in
+    strip) chercher "message sans ses commentaires" dans "$message" git stripspace --strip-comments ;;
+    scissors)
+      chercher "caractère de commentaire" dans x git stripspace --comment-lines
+      # shellcheck disable=SC2016 # $0 est le champ d'awk, pas une variable du shell
+      chercher "message avant les ciseaux" dans "$message" \
+        env CISEAUX="${TROUVE% x} ------------------------ >8 ------------------------" \
+        awk '$0 == ENVIRON["CISEAUX"] { exit } { print }'
+      ;;
+    *) TROUVE="$message" ;;
+  esac
+}
+
 case "$MODE" in
-  --message)
+  --message | --commit-msg)
     if [ ! -f "${2:-}" ] || [ ! -r "${2:-}" ]; then
-      arret "--message attend un fichier lisible (${2:-aucun})."
+      arret "$MODE attend un fichier lisible (${2:-aucun})."
     fi
-    # -a : un octet nul ferait rendre « Binary file … matches » au lieu du message.
-    chercher "message sans ses commentaires" grep -a -v '^#' "$2"
+    if [ "$MODE" = --commit-msg ]; then
+      message_enregistre "$2"
+    else
+      # À la main : toutes les lignes, comme git les garde d'un message donné par -m ou -F. -a : un octet nul ferait
+      # rendre « Binary file … matches » au lieu du message.
+      chercher "message de commit" grep -a '' "$2"
+    fi
     examiner_texte "message de commit" "$TROUVE"
     ;;
   --historique)

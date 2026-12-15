@@ -22,10 +22,18 @@ chaque version de la page, et n'importe quel ordinateur peut la reprendre avec `
   `-e`), revert, rebase (sauf `reword`), am et merge en avance rapide n'en lancent aucun des deux : ni les fichiers,
   ni les identités, ni les messages des commits qu'ils font entrer ne sont relus (mesuré sans conflit).
   `--no-verify`, avec `git commit` ou `git merge`, saute les deux crochets. `git tag`, `git notes` et `git stash`
-  n'en lancent aucun. Le crochet commit-msg saute les lignes du message qui commencent par « # », et git les garde
-  parfois dans le commit (mesuré : message donné par `-m` ou `-F`, ou `core.commentChar` changé). Il ne reconnaît
-  pas non plus un nom accentué d'un message écrit en Latin-1, que git convertit ensuite en UTF-8. Tout cela, seul
-  `--historique` le relit.
+  n'en lancent aucun. Le crochet commit-msg relit le message tel que git l'enregistrera (mesuré). Sans éditeur
+  (`-m`, `-F`, `git merge -m`), git en garde les lignes « # » : il les relit. Avec un éditeur, il n'ôte que les
+  lignes qui commencent par `core.commentChar` (ou `core.commentString`), comme git. Il suit aussi `commit.cleanup` :
+  `strip` les ôte même sans éditeur, `verbatim` et `whitespace` les gardent, `scissors`, avec un éditeur, garde les
+  lignes « # » et coupe à la ligne des ciseaux. Avec `auto`, git choisit le caractère sans le dire au crochet :
+  commit-msg relit alors tout, le modèle de l'éditeur compris, où un nom de fichier peut faire refuser. Avec `-v`,
+  il relit aussi le diff que git met sous les ciseaux : un nom qu'un commit retire d'un fichier y fait refuser. Il
+  ne voit pas `--cleanup` donné sur la ligne de commande : avec un éditeur, `--cleanup=verbatim`, `whitespace` ou
+  `scissors` fait garder à git des lignes de commentaire que commit-msg ôte (une ligne tapée, ou le modèle et ses
+  noms de fichiers). Il ne reconnaît pas non plus un nom accentué d'un message écrit en Latin-1, que git convertit
+  ensuite en UTF-8. Tout cela, seul `--historique` le relit. À la main, `bash outils/garde-public.sh --message F`
+  relit toutes les lignes d'un message à donner par `-m` ou `-F`.
   Avant un envoi, `bash outils/garde-public.sh --historique` relit à la main les fichiers indexés, puis chaque commit
   que `git rev-list --all` atteint (branches, étiquettes, branches distantes, notes, stash) : le contenu de chacun de
   ses fichiers, son message, le nom et l'adresse de son auteur et de son committer. Il relit aussi chaque étiquette
