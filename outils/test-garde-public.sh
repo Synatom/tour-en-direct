@@ -6,7 +6,14 @@
 #
 #   bash outils/test-garde-public.sh      code 0 si tout passe, 1 sinon
 set -u
-GARDE="$(cd "$(dirname "$0")" && pwd)/garde-public.sh"
+# Lancé par le crochet d'un worktree lié, git exporte GIT_DIR et GIT_INDEX_FILE absolus (et GIT_AUTHOR_…) : sans les
+# ôter, les dépôts jetables écriraient dans le dépôt du commit en cours (vu le 15-12 : core.bare et user.* posés dans
+# sa config, deux commits sur sa branche).
+for v in $(compgen -e); do
+  case "$v" in GIT_*) unset "$v" ;; esac
+done
+ICI="$(cd "$(dirname "$0")" && pwd)"
+GARDE="$ICI/garde-public.sh"
 TMP="$(mktemp -d -t test-garde)" || exit 2
 trap 'chmod -R u+rwx "$TMP"; rm -rf "$TMP"' EXIT
 export HOME="$TMP/maison" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -92,6 +99,31 @@ verifier "--message, liste présente, un nom : refus" 1 "mot de la liste locale"
   env TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE" --message "$TMP/msg-sale"
 verifier "--historique, liste présente, aucun nom : passe" 0 "rien de personnel" \
   env TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE" --historique
+
+# Lancé par le crochet pre-commit d'un worktree lié, le test n'écrit que dans ses dépôts jetables : un vrai commit
+# dans le worktree d'un dépôt hôte jetable, dont le crochet relance ce test, laisse l'hôte intact.
+# shellcheck disable=SC2329 # appelée par verifier, à travers "$@"
+hote_intact() { # $1 worktree de l'hôte : pas bare, son propre user.name, la base plus un seul commit
+  [ "$(git -C "$1" config --bool core.bare)" = false ] &&
+    [ "$(git -C "$1" config user.name)" = hote-test ] &&
+    [ "$(git -C "$1" rev-list --count HEAD)" = 2 ] &&
+    echo "hôte intact"
+}
+if [ -z "${TEST_GARDE_IMBRIQUE:-}" ]; then
+  HOTE="$TMP/hote"
+  mkdir -p "$HOTE"
+  git -C "$HOTE" init -q
+  git -C "$HOTE" config user.name hote-test
+  git -C "$HOTE" config user.email hote-test@users.noreply.github.com
+  git -C "$HOTE" -c commit.gpgsign=false commit -q --allow-empty -m "base de l'hôte"
+  git -C "$HOTE" worktree add -q "$TMP/hote-wt" -b travail
+  printf '#!/bin/bash\nTEST_GARDE_IMBRIQUE=1 exec bash %q\n' "$ICI/test-garde-public.sh" > "$HOTE/.git/hooks/pre-commit"
+  chmod +x "$HOTE/.git/hooks/pre-commit"
+  verifier "lancé par le crochet d'un worktree : le test passe" 0 "tout passe" \
+    git -C "$TMP/hote-wt" -c commit.gpgsign=false commit -q --allow-empty -m "commit de l'hôte"
+  verifier "lancé par le crochet d'un worktree : le dépôt hôte reste intact" 0 "hôte intact" \
+    hote_intact "$TMP/hote-wt"
+fi
 
 echo
 if [ "$ECHECS" = 0 ]; then
