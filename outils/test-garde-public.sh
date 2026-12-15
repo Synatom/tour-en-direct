@@ -14,7 +14,7 @@ for v in $(compgen -e); do
 done
 ICI="$(cd "$(dirname "$0")" && pwd)"
 GARDE="$ICI/garde-public.sh"
-TMP="$(mktemp -d -t test-garde)" || exit 2
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/test-garde.XXXXXX")" || exit 2
 trap 'chmod -R u+rwx "$TMP"; rm -rf "$TMP"' EXIT
 export HOME="$TMP/maison" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset TOUR_MOTS_INTERDITS
