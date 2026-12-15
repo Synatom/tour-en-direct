@@ -1,7 +1,8 @@
 #!/bin/bash
 # garde-public.sh : ce dépôt est PUBLIC, tout ce qui y entre est lisible par n'importe qui.
-# Refuse (code 1) : un chemin de compte, une adresse courriel, une adresse IP privée ou Tailscale,
-# une adresse MAC, et les mots de la liste locale (noms, nom du réseau Wi-Fi, nom de la machine).
+# Refuse (code 1) : un chemin de compte, une adresse courriel (sauf une adresse noreply de GitHub ou d'Anthropic, tout
+# entière), une adresse IP privée ou Tailscale, une adresse MAC, et les mots de la liste locale (noms, nom du réseau
+# Wi-Fi, nom de la machine).
 # Cette liste vit HORS du dépôt : ~/.config/tour-en-direct/mots-interdits.txt (ou le chemin dans TOUR_MOTS_INTERDITS),
 # un mot par ligne, en texte UTF-8. Absente, vide, illisible ou binaire : la garde refuse, elle ne passe jamais sans
 # elle. La casse ne compte pas, même celle des lettres accentuées ; les accents comptent : la liste porte chaque
@@ -17,6 +18,9 @@
 #     chaque branche et de chaque étiquette. Ne relit pas : les noms de fichiers, les noms d'auteurs, un fichier ou
 #     un arbre qu'une étiquette viserait sans passer par un commit, ni ce qu'aucune référence n'atteint (reflog,
 #     objets perdus), qu'un envoi n'emporte pas.
+# Contournement connu : la garde exclut le chemin outils/garde-public.sh de ses recherches de chemins de compte,
+# d'adresses IP ou MAC et d'adresses courriel, dans l'index comme dans chaque commit de l'historique ; ce qui est écrit
+# à ce chemin n'est jugé que sur les mots de la liste.
 set -u
 # Octet par octet : sous une locale UTF-8, le grep BSD saute EN SILENCE toute ligne qui porte un octet invalide
 # (« R\xe9sum\xe9 » faisait passer le nom de la même ligne) et tr s'arrête au milieu de la liste. Seule la recherche
@@ -31,7 +35,11 @@ MODE="${1:-}"
 LISTE="${TOUR_MOTS_INTERDITS:-$HOME/.config/tour-en-direct/mots-interdits.txt}"
 CHEMIN_IP_MAC='/Users/[A-Za-z0-9._-]+|(^|[^0-9.])(10\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])|192\.168|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))\.[0-9]{1,3}\.[0-9]{1,3}|([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}'
 COURRIEL='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
-COURRIEL_PERMIS='noreply@anthropic\.com|users\.noreply\.github\.com|noreply@github\.com'
+# Une adresse n'est permise que TOUTE ENTIÈRE : chaque filtre ancre ce motif sur l'adresse trouvée, d'un bout à
+# l'autre. Une partie ne suffit pas : un domaine noreply prolongé d'un autre domaine, ou un fichier dont le nom porte
+# une adresse permise (git grep -o écrit « fichier:ligne:adresse »), faisaient passer une adresse publique.
+COURRIEL_PERMIS='(noreply@anthropic\.com|[A-Za-z0-9._%+-]+@users\.noreply\.github\.com|noreply@github\.com)'
+NOREPLY_GITHUB='^[A-Za-z0-9._%+-]+@users\.noreply\.github\.com$'
 TROUVE=""
 LISTE_LUE=0
 echec=0
@@ -91,11 +99,15 @@ mots_prets() {
   [ -s "$MOTS" ] || arret "la liste des mots ($MOTS) s'est vidée en cours de route : rien n'est vérifié, la garde refuse."
 }
 
+# grep -o écrit chaque adresse trouvée en fin de ligne, après « ligne: » (git grep : « fichier:ligne: ») ; une adresse
+# ne porte aucun « : ». Permise : ce qui suit le dernier « : », en entier.
+PERMISE_APRES_DEUX_POINTS="(^|:)$COURRIEL_PERMIS\$"
+
 # Les mots se cherchent deux fois : octet par octet, puis en UTF-8 pour la casse des lettres accentuées.
 examiner_texte() { # $1 libellé, $2 texte
   chercher "$1 : chemins" dans "$2" grep -n -E "$CHEMIN_IP_MAC" && refus "$1 : chemin de compte, IP privée ou MAC" "$TROUVE"
   chercher "$1 : courriels" dans "$2" grep -n -o -E "$COURRIEL" &&
-    chercher "$1 : courriels permis" dans "$TROUVE" grep -v -E "$COURRIEL_PERMIS" &&
+    chercher "$1 : courriels permis" dans "$TROUVE" grep -v -E -e "$PERMISE_APRES_DEUX_POINTS" &&
     refus "$1 : adresse courriel" "$TROUVE"
   if mots_prets; then
     if chercher "$1 : mots" dans "$2" grep -n -i -F -f "$MOTS" ||
@@ -117,7 +129,7 @@ examiner_fichiers() { # $1 libellé, puis ce que git grep lit : --cached (l'inde
   chercher "$quoi : chemins" git grep -n --text -E -e "$CHEMIN_IP_MAC" "$@" -- . ':(exclude)outils/garde-public.sh' &&
     refus "$quoi : chemin de compte, IP privée ou MAC" "$TROUVE"
   chercher "$quoi : courriels" git grep -n --text -o -E -e "$COURRIEL" "$@" -- . ':(exclude)outils/garde-public.sh' &&
-    chercher "$quoi : courriels permis" dans "$TROUVE" grep -v -E "$COURRIEL_PERMIS" &&
+    chercher "$quoi : courriels permis" dans "$TROUVE" grep -v -E -e "$PERMISE_APRES_DEUX_POINTS" &&
     refus "$quoi : adresse courriel" "$TROUVE"
   if mots_prets; then
     if chercher "$quoi : mots" git grep -n --text -i -F -f "$MOTS" "$@" -- . ||
@@ -144,20 +156,21 @@ examiner_historique() {
   done
   chercher "messages de commit" git log --all --format='%B'
   examiner_texte "messages de commit" "$TROUVE"
-  # Sans aucun commit, git log --all ne rend rien : sa ligne vide n'est pas un refus.
+  # Une adresse par ligne, seule : permise si la ligne entière l'est. Sans aucun commit, git log --all ne rend rien :
+  # sa ligne vide n'est pas un refus.
   chercher "auteurs de commit" git log --all --format='%ae%n%ce' &&
-    chercher "auteurs de commit permis" dans "$TROUVE" grep -v -E -e "$COURRIEL_PERMIS" -e '^$' &&
+    chercher "auteurs de commit permis" dans "$TROUVE" grep -v -E -e "^$COURRIEL_PERMIS\$" -e '^$' &&
     refus "auteurs de commit (adresse publique)" "$(dans "$TROUVE" sort -u)"
   # Les noms des branches et des étiquettes partent aussi avec un envoi.
   chercher "noms de référence" git for-each-ref --format='%(refname)'
   examiner_texte "noms de référence" "$TROUVE"
   # Une étiquette annotée porte son propre message et l'adresse de qui l'a posée : un envoi --tags les publie. Sujet
-  # et corps seulement : la signature est du base64, où un mot court se trouverait par hasard. Une étiquette légère
-  # n'a pas d'adresse : sa ligne vide n'est pas un refus.
+  # et corps seulement : la signature est du base64, où un mot court se trouverait par hasard. %(taggeremail) écrit
+  # l'adresse entre < >, seule sur sa ligne. Une étiquette légère n'a pas d'adresse : sa ligne vide n'est pas un refus.
   chercher "messages d'étiquette" git for-each-ref --format='%(contents:subject)%0a%(contents:body)' refs/tags
   examiner_texte "messages d'étiquette" "$TROUVE"
   chercher "auteurs d'étiquette" git for-each-ref --format='%(taggeremail)' refs/tags &&
-    chercher "auteurs d'étiquette permis" dans "$TROUVE" grep -v -E -e "$COURRIEL_PERMIS" -e '^$' &&
+    chercher "auteurs d'étiquette permis" dans "$TROUVE" grep -v -E -e "^<$COURRIEL_PERMIS>\$" -e '^$' &&
     refus "auteurs d'étiquette (adresse publique)" "$(dans "$TROUVE" sort -u)"
   return 0
 }
@@ -177,10 +190,10 @@ case "$MODE" in
     ;;
   "")
     examiner_fichiers "fichiers" --cached
-    case "$(git config user.email)" in
-      *@users.noreply.github.com) ;;
-      *) refus "user.email" "Dépôt public : git config user.email doit être une adresse noreply de GitHub." ;;
-    esac
+    # Toute l'adresse, du premier au dernier caractère : « *@users.noreply.github.com » laissait passer une adresse
+    # publique placée devant.
+    [[ "$(git config user.email)" =~ $NOREPLY_GITHUB ]] ||
+      refus "user.email" "Dépôt public : git config user.email doit être une adresse noreply de GitHub."
     ;;
   *)
     echo "Option inconnue : $MODE" >&2

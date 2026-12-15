@@ -12,7 +12,8 @@ chaque version de la page, et n'importe quel ordinateur peut la reprendre avec `
 - `index.html` : la page telle qu'elle a été publiée, rien d'autre. Aucune donnée : l'état, les questions et les tâches
   vivent dans la base de l'artefact, jamais ici.
 - `outils/garde-public.sh` : le dépôt est PUBLIC. Avant chaque commit, la garde refuse un chemin de compte, une adresse
-  courriel, une adresse IP privée et les mots d'une liste locale (noms de personnes et de clients), gardée hors du dépôt
+  courriel (seule une adresse noreply de GitHub ou d'Anthropic passe, et tout entière), une adresse IP privée et les
+  mots d'une liste locale (noms de personnes et de clients), gardée hors du dépôt
   dans `~/.config/tour-en-direct/mots-interdits.txt`, en texte UTF-8. Sans cette liste (absente, vide, illisible ou
   binaire), elle refuse tout. La casse ne compte pas, les accents oui : la liste porte chaque graphie d'un nom, avec et
   sans accents. Elle ne tourne que sur un ordinateur dont les crochets sont armés : aucune CI ne la relance sur GitHub.
@@ -21,6 +22,9 @@ chaque version de la page, et n'importe quel ordinateur peut la reprendre avec `
   ses fichiers, son message, les adresses de son auteur et de son committer. Il relit aussi le message et l'adresse
   de chaque étiquette annotée, et le nom de chaque branche et de chaque étiquette. Il ne relit pas les noms de
   fichiers, les noms d'auteurs, ni un fichier ou un arbre qu'une étiquette viserait sans passer par un commit.
+  Contournement connu : la garde exclut le chemin `outils/garde-public.sh` de ses recherches de chemins de compte,
+  d'adresses IP ou MAC et d'adresses courriel, dans l'index comme dans chaque commit de l'historique ; ce qui est écrit
+  à ce chemin n'est jugé que sur les mots de la liste.
 - `outils/test-garde-public.sh` : prouve ces refus avec des mots fictifs. Le crochet pre-commit le lance dès qu'un
   fichier de `outils/` change.
 
