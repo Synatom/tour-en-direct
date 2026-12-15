@@ -32,7 +32,7 @@ PERMISE='quidam-fictif@users.noreply.github.com'
 PUBLIQUE="$(printf '%s@%s' quidam-fictif exemple.invalid)"
 COMPTE="$(printf '/%s/quidam-fictif' Users)"
 # Chaque cas compte : un cas sauté (root lit un fichier en 000) ou disparu fait échouer le test.
-ATTENDUS=41
+ATTENDUS=42
 [ -n "${TEST_GARDE_IMBRIQUE:-}" ] && ATTENDUS=$((ATTENDUS - 2)) # le test relancé par le crochet de l'hôte : sans eux
 PASSES=0
 ECHECS=0
@@ -89,6 +89,7 @@ printf 'Corrige la page de %s\n' "$META" > "$TMP/msg-meta"
 printf 'Corrige la page de %s\n' "$ACCENT_MAJ" > "$TMP/msg-accent"
 printf 'R\351sum\351 pour %s\n' "$NOM" > "$TMP/msg-latin1" # octets Latin-1 : pas de l'UTF-8
 printf 'R\351sum\351 dans %s\n' "$COMPTE" > "$TMP/msg-latin1-compte"
+printf 'Corrige la page de %s\n\000\n' "$NOM" > "$TMP/msg-nul"
 printf 'Écrire à %s\n' "$PUBLIQUE" > "$TMP/msg-courriel"
 
 LISTE="$TMP/liste.txt"
@@ -196,6 +197,8 @@ verifier "--message en octets Latin-1, un nom, appelant en UTF-8 : refus" 1 \
 verifier "--message en octets Latin-1, un chemin de compte, appelant en UTF-8 : refus" 1 \
   "message de commit : chemin de compte" \
   env LC_ALL=C.UTF-8 TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE" --message "$TMP/msg-latin1-compte"
+verifier "--message avec un octet nul, un nom : refus" 1 "message de commit : mot de la liste locale" \
+  env TOUR_MOTS_INTERDITS="$LISTE" "$G_PROPRE" --message "$TMP/msg-nul"
 
 # Une autre entrée qui manque, ou une recherche en panne, arrête la garde (code 2) : jamais « rien de personnel ».
 verifier "--message sur un fichier absent : arrêt (code 2)" 2 "fichier lisible" \
