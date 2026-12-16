@@ -46,9 +46,11 @@
 # les lignes « # » : il les relit. Avec un éditeur, il n'ôte que les lignes qui commencent par core.commentChar (ou
 # core.commentString), comme git. Il suit aussi commit.cleanup : strip les ôte même sans éditeur, verbatim et
 # whitespace les gardent, scissors, avec un éditeur, garde les lignes « # » et coupe à la ligne des ciseaux. Avec
-# « auto », git choisit le caractère sans le dire au crochet : commit-msg relit alors tout, le modèle de l'éditeur
-# compris, où un nom de fichier peut faire refuser. Avec -v, il relit aussi le diff que git met sous les ciseaux : un
-# nom qu'un commit retire d'un fichier y fait refuser. Il ne voit pas --cleanup donné sur la ligne de commande : avec un
+# « auto », git choisit le caractère sans le dire au crochet, et pas de la même façon selon sa version (mesuré : une
+# ligne « # » qui termine le message, git 2.50 la garde, git 2.54 l'ôte) : commit-msg relit alors tout, le modèle de
+# l'éditeur compris, où un nom de fichier peut faire refuser. Avec -v, hors scissors (où il coupe aux ciseaux comme
+# git), il relit aussi le diff que git met sous les ciseaux : un nom qu'un commit retire d'un fichier y fait refuser.
+# Il ne voit pas --cleanup donné sur la ligne de commande : avec un
 # éditeur, --cleanup=verbatim, whitespace ou scissors fait garder à git des lignes de commentaire que commit-msg ôte
 # (une ligne tapée, ou le modèle et ses noms de fichiers). Il ne reconnaît pas non plus un nom accentué d'un message
 # écrit en Latin-1, que git convertit ensuite en UTF-8. Tout cela, seul --historique le relit.
@@ -276,7 +278,7 @@ examiner_etiquettes() {
 # commentaire qu'avec le nettoyage strip, qui est celui par défaut quand un éditeur s'ouvre (sinon git exporte
 # GIT_EDITOR=: au crochet), ou coupe à la ligne des ciseaux avec scissors et un éditeur ; sinon (-m, -F, verbatim,
 # whitespace), il garde tout. Le caractère de commentaire, git stripspace le lit comme git commit ; avec « auto », git
-# le choisit sans le dire au crochet, qui garde alors tout.
+# le choisit sans le dire au crochet, et autrement selon sa version : le crochet garde alors tout.
 message_enregistre() { # $1 fichier ; le message va dans TROUVE
   local message nettoyage
   # -a : un octet nul ferait rendre « Binary file … matches » au lieu du message.

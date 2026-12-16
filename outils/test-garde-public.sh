@@ -7,8 +7,8 @@
 # identités (noms, parties locales des adresses) se jugent comme le texte ; et que ni le réglage d'encodage de
 # l'appelant, ni une étiquette imbriquée ou rangée hors de refs/tags, ni un objet remplacé (git replace) ne cachent
 # un nom à --historique ; et que le crochet commit-msg relit le message tel que git l'enregistrera : un nom dans une
-# ligne « # » que git garde (-m, -F, fusion, core.commentChar changé ou auto, commit.cleanup) refuse, le modèle de
-# l'éditeur que git retire passe. Ces cas-là font de vrais commits, le crochet du dépôt armé, et prouvent ce que git
+# ligne « # » que git garde (-m, -F, fusion, core.commentChar ou core.commentString changé ou auto, commit.cleanup)
+# refuse, quelle que soit la version de git ; le modèle de l'éditeur, ou une ligne « # » que git retire, passe. Ces cas-là font de vrais commits, le crochet du dépôt armé, et prouvent ce que git
 # enregistre sans lui.
 # Tout se passe dans des dépôts jetables, avec des mots FICTIFS : HOME, TMPDIR et la config git globale sont remplacés,
 # la vraie liste n'est jamais lue.
@@ -45,7 +45,7 @@ PROLONGEE="$(printf '%s@%s' quidam-fictif users.noreply.github.com.exemple.inval
 FICHIER_PERMIS="$(printf '%s@%s' noreply github.com.txt)" # un nom de fichier qui porte une adresse permise
 NOM_NOREPLY="0+$NOM@users.noreply.github.com" # une adresse permise dont la partie locale porte un mot de la liste
 # Chaque cas compte : un cas sauté (root lit un fichier en 000) ou disparu fait échouer le test.
-ATTENDUS=117
+ATTENDUS=122
 [ -n "${TEST_GARDE_IMBRIQUE:-}" ] && ATTENDUS=$((ATTENDUS - 2)) # le test relancé par le crochet de l'hôte : sans eux
 PASSES=0
 ECHECS=0
@@ -270,9 +270,10 @@ CROCHET_MSG="$TMP/crochet-msg"
 mkdir -p "$CROCHET_MSG"
 cp "$ICI/crochets/commit-msg" "$CROCHET_MSG/commit-msg"
 chmod +x "$CROCHET_MSG/commit-msg"
+# Il en garde une copie (vu-editeur) : le message que le crochet commit-msg recevra.
 cat > "$TMP/editeur" << 'FIN'
 #!/bin/bash
-{ printf '%s\n' "${EDITEUR_TEXTE-}"; cat "$1"; } > "$1.neuf" && mv "$1.neuf" "$1"
+{ printf '%s\n' "${EDITEUR_TEXTE-}"; cat "$1"; } > "$1.neuf" && mv "$1.neuf" "$1" && cp "$1" "$TMPDIR/vu-editeur"
 FIN
 chmod +x "$TMP/editeur"
 depot_message() { # $1 dossier, puis des réglages « clé valeur » : crochet commit-msg, éditeur, fichier non suivi
@@ -292,15 +293,26 @@ depot_message "$TMP/msg-defaut"
 git -C "$TMP/msg-defaut" checkout -q -b autre
 git -C "$TMP/msg-defaut" commit -q --no-verify --allow-empty -m "sur autre"
 git -C "$TMP/msg-defaut" checkout -q -
-# Dans ces trois dépôts, aucun fichier ne porte le nom : seule la ligne « # » le porte, pas le modèle de l'éditeur.
+# Dans ces dépôts, aucun fichier ne porte le nom : seule la ligne « # » le porte, pas le modèle de l'éditeur.
 # Avec « auto », git choisit le caractère : « ; » quand une ligne commence par « # ». La dernière valeur lue
 # l'emporte, ici celle de core.commentString.
 depot_message "$TMP/msg-point-virgule" core.commentChar ';'
+depot_message "$TMP/msg-chaine-point-virgule" core.commentString ';'
 depot_message "$TMP/msg-auto" core.commentChar auto
+depot_message "$TMP/msg-auto-fin" core.commentChar auto
 depot_message "$TMP/msg-auto-chaine" core.commentChar '#' core.commentString auto
-rm "$TMP/msg-point-virgule/dossier-$NOM.txt" "$TMP/msg-auto/dossier-$NOM.txt" "$TMP/msg-auto-chaine/dossier-$NOM.txt"
+depot_message "$TMP/msg-espaces" commit.cleanup whitespace
+depot_message "$TMP/msg-fusion-editeur"
+git -C "$TMP/msg-fusion-editeur" checkout -q -b autre
+git -C "$TMP/msg-fusion-editeur" commit -q --no-verify --allow-empty -m "sur autre"
+git -C "$TMP/msg-fusion-editeur" checkout -q -
+for d in msg-point-virgule msg-chaine-point-virgule msg-auto msg-auto-fin msg-auto-chaine msg-espaces \
+  msg-fusion-editeur; do
+  rm "$TMP/$d/dossier-$NOM.txt"
+done
 depot_message "$TMP/msg-verbatim" commit.cleanup verbatim
 depot_message "$TMP/msg-ciseaux" commit.cleanup scissors
+depot_message "$TMP/msg-ciseaux-m" commit.cleanup scissors
 depot_message "$TMP/msg-ciseaux-point-virgule" commit.cleanup scissors core.commentChar ';'
 depot_message "$TMP/msg-strip" commit.cleanup strip
 mkdir -p "$TMP/hors-git/outils" # la garde et une page, sans dépôt git
@@ -318,6 +330,10 @@ printf 'Écrire à %s\n' "$PROLONGEE" > "$TMP/msg-prolongee"
 printf 'Corrige la page\n\nVoir %s ou noreply@github.com\nCo-Authored-By: Quidam Fictif <noreply@anthropic.com>\n' \
   "$NUMEROTEE" > "$TMP/msg-permises"
 DIESE="$(printf 'Page\n\n# Résumé de %s' "$NOM")" # un nom dans une ligne « # »
+# La même ligne, suivie d'une autre : sous « auto », git 2.50 et git 2.54 la voient et la gardent. Seule en fin de
+# message, git 2.50 la garde et git 2.54 l'ôte (mesuré le 15-12 : 2.54 ne regarde pas les lignes « # » qui terminent
+# le message quand il choisit le caractère).
+DIESE_SUIVIE="$(printf 'Page\n\n# Résumé de %s\nSuite' "$NOM")"
 printf '%s\n' "$DIESE" > "$TMP/msg-diese"
 
 LISTE="$TMP/liste.txt"
@@ -680,6 +696,31 @@ passe_commit() { # $1 dépôt, $2 texte de l'éditeur, puis les options de git c
   git -C "$d" log -1 --format=%B | grep -q -F -- "$NOM" && return 3
   return 0
 }
+# Le crochet refuse, que git garde le nom ou non : le cas qui dépend de la version de git. Le commit n'est pas créé.
+# shellcheck disable=SC2329
+refus_toute_version() { # $1 dépôt, $2 texte de l'éditeur, puis les options de git commit
+  local d="$1" texte="$2" avant code
+  shift 2
+  avant="$(git -C "$d" rev-parse HEAD)"
+  env TOUR_MOTS_INTERDITS="$LISTE" EDITEUR_TEXTE="$texte" git -C "$d" commit "$@" 2>&1
+  code=$?
+  [ "$(git -C "$d" rev-parse HEAD)" = "$avant" ] || return 3
+  return "$code"
+}
+# Une fusion avec éditeur : git en ôte les lignes « # » (strip). Elle passe, l'éditeur a écrit le nom dans le message
+# que le crochet a reçu, et le message enregistré ne le porte plus. Code 3 sinon.
+# shellcheck disable=SC2329
+passe_fusion() { # $1 dépôt, $2 texte de l'éditeur
+  local d="$1" code
+  rm -f "$TMP/vu-editeur"
+  env TOUR_MOTS_INTERDITS="$LISTE" EDITEUR_TEXTE="$2" git -C "$d" merge --no-ff -e autre 2>&1
+  code=$?
+  [ "$code" = 0 ] || return "$code"
+  grep -q -F -- "$NOM" "$TMP/vu-editeur" || return 3
+  git -C "$d" log -1 --format=%B | grep -q -F -- "$NOM" && return 3
+  git -C "$d" rev-parse -q --verify HEAD^2 > /dev/null || return 3
+  return 0
+}
 TAPE_DIESE="$(printf 'Page\n# Résumé de %s' "$NOM")" # ce que l'éditeur écrit : une ligne « # » qui porte le nom
 
 # Le crochet commit-msg relit le message tel que git l'enregistrera. Sans éditeur (-m, -F, fusion), git garde les
@@ -699,14 +740,29 @@ verifier "crochet, core.commentChar=;, éditeur, un nom dans une ligne « # » q
   "message de commit : mot de la liste locale" refus_commit "$TMP/msg-point-virgule" "$TAPE_DIESE" --allow-empty
 verifier "crochet, core.commentChar=;, éditeur, un nom dans une ligne « ; » tapée, que git ôte : passe" 0 \
   "rien de personnel" passe_commit "$TMP/msg-point-virgule" "$(printf 'Page\n; note pour %s' "$NOM")" --allow-empty
+verifier "crochet, core.commentString=;, éditeur, un nom dans une ligne « # » que git garde : refus" 1 \
+  "message de commit : mot de la liste locale" \
+  refus_commit "$TMP/msg-chaine-point-virgule" "$TAPE_DIESE" --allow-empty
 verifier "crochet, core.commentChar=auto, -e -m, un nom dans une ligne « # » que git garde : refus" 1 \
-  "message de commit : mot de la liste locale" refus_commit "$TMP/msg-auto" "" --allow-empty -e -m "$DIESE"
+  "message de commit : mot de la liste locale" \
+  refus_commit "$TMP/msg-auto" "" --allow-empty -e -m "$DIESE_SUIVIE"
 verifier "crochet, core.commentString=auto en dernier, -e -m, un nom dans une ligne « # » que git garde : refus" 1 \
-  "message de commit : mot de la liste locale" refus_commit "$TMP/msg-auto-chaine" "" --allow-empty -e -m "$DIESE"
+  "message de commit : mot de la liste locale" \
+  refus_commit "$TMP/msg-auto-chaine" "" --allow-empty -e -m "$DIESE_SUIVIE"
+verifier "crochet, core.commentChar=auto, -e -m, un nom dans la ligne « # » finale (2.50 la garde) : refus" 1 \
+  "message de commit : mot de la liste locale" \
+  refus_toute_version "$TMP/msg-auto-fin" "" --allow-empty -e -m "$DIESE"
 verifier "crochet, commit.cleanup=verbatim, éditeur, un nom dans le modèle, que git garde : refus" 1 \
   "message de commit : mot de la liste locale" refus_commit "$TMP/msg-verbatim" "Page" --allow-empty
+verifier "crochet, commit.cleanup=whitespace, éditeur, un nom dans une ligne « # » que git garde : refus" 1 \
+  "message de commit : mot de la liste locale" refus_commit "$TMP/msg-espaces" "$TAPE_DIESE" --allow-empty
 verifier "crochet, commit.cleanup=scissors, éditeur, un nom dans une ligne « # » au-dessus des ciseaux : refus" 1 \
   "message de commit : mot de la liste locale" refus_commit "$TMP/msg-ciseaux" "$TAPE_DIESE" --allow-empty
+verifier "crochet, commit.cleanup=scissors, -m, un nom sous une ligne de ciseaux, que git garde : refus" 1 \
+  "message de commit : mot de la liste locale" refus_commit "$TMP/msg-ciseaux-m" "" --allow-empty -m \
+  "$(printf 'Page\n\n# ------------------------ >8 ------------------------\n# Résumé de %s' "$NOM")"
+verifier "crochet, git merge avec éditeur, un nom dans une ligne « # » tapée, que git ôte : passe" 0 \
+  "rien de personnel" passe_fusion "$TMP/msg-fusion-editeur" "$TAPE_DIESE"
 verifier "crochet, commit.cleanup=scissors, éditeur, un nom dans le modèle sous les ciseaux : passe" 0 \
   "rien de personnel" passe_commit "$TMP/msg-ciseaux" "Page" --allow-empty
 verifier "crochet, commit.cleanup=scissors et core.commentChar=;, un nom sous les ciseaux « ; » : passe" 0 \
